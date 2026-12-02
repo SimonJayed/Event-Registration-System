@@ -115,4 +115,13 @@ public class Registration {
 	public StaffUser getCheckedInBy() {
 		return checkedInBy;
 	}
+
+	public void checkIn(Instant checkedInAt, StaffUser checkedInBy) {
+		if (status != RegistrationStatus.CONFIRMED) {
+			throw new IllegalStateException("Only confirmed registrations can be checked in.");
+		}
+		this.status = RegistrationStatus.CHECKED_IN;
+		this.checkedInAt = checkedInAt;
+		this.checkedInBy = checkedInBy;
+	}
 }
