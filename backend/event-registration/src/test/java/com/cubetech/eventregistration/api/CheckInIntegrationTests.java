@@ -137,12 +137,16 @@ class CheckInIntegrationTests {
 		markCheckedIn(registration, originalTimestamp);
 		MockHttpSession session = loginStaff();
 
-		postCheckIn(session, event.getId(), registration.getTicketCode())
+		MvcResult result = postCheckIn(session, event.getId(), registration.getTicketCode())
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.result").value("ALREADY_CHECKED_IN"))
 				.andExpect(jsonPath("$.attendeeName").value(registration.getFullName()))
-				.andExpect(jsonPath("$.checkedInAt").value(
-						OffsetDateTime.ofInstant(originalTimestamp, MANILA).toString()));
+				.andReturn();
+
+		OffsetDateTime responseTime = OffsetDateTime.parse(
+				objectMapper.readTree(result.getResponse().getContentAsString())
+						.get("checkedInAt").asString());
+		assertEquals(OffsetDateTime.ofInstant(originalTimestamp, MANILA), responseTime);
 
 		Registration unchanged = registrationRepository.findById(registration.getId()).orElseThrow();
 		assertEquals(originalTimestamp, unchanged.getCheckedInAt());
