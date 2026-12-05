@@ -7,6 +7,7 @@ import com.cubetech.eventregistration.event.EventStatus;
 public record StaffEventResponse(
 		Long id,
 		String title,
+		String description,
 		String venue,
 		OffsetDateTime startsAt,
 		OffsetDateTime endsAt,

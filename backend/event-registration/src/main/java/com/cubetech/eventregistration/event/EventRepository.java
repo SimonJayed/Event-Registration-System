@@ -20,6 +20,10 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 	Optional<Event> findByIdAndStatus(Long id, EventStatus status);
 
 	@Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+	@Query("select event from Event event where event.id = :eventId")
+	Optional<Event> findByIdForUpdate(@Param("eventId") Long eventId);
+
+	@Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
 	@Query("select event from Event event where event.id = :eventId and event.status = :status")
 	Optional<Event> findByIdAndStatusForUpdate(
 			@Param("eventId") Long eventId,

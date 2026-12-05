@@ -129,7 +129,9 @@ public class PublicApiSecurityConfiguration {
 						.permitAll()
 						.requestMatchers(HttpMethod.POST,
 								"/api/events/*/registrations",
+								"/api/events/*/waitlist",
 								"/api/tickets/lookup",
+								"/api/tickets/cancel",
 								"/api/auth/login")
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()

@@ -31,29 +31,42 @@ public class RegistrationService {
 
 	@Transactional
 	public TicketResponse register(Long eventId, RegistrationRequest request) {
+		return createRegistration(eventId, request, false);
+	}
+
+	@Transactional
+	public TicketResponse joinWaitlist(Long eventId, RegistrationRequest request) {
+		return createRegistration(eventId, request, true);
+	}
+
+	private TicketResponse createRegistration(Long eventId, RegistrationRequest request, boolean allowWaitlist) {
 		Event event = eventRepository.findByIdAndStatusForUpdate(eventId, EventStatus.PUBLISHED)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
 
 		String email = request.email().strip().toLowerCase(Locale.ROOT);
-		if (registrationRepository.existsByEvent_IdAndEmail(eventId, email)) {
+		if (registrationRepository.existsByEvent_IdAndEmailAndStatusIn(
+				eventId,
+				email,
+				RegistrationStatus.ACTIVE_STATUSES)) {
 			throw new ApiException(
 					HttpStatus.CONFLICT,
 					"DUPLICATE_REGISTRATION",
 					"You are already registered for this event.");
 		}
 
-		long registeredCount = registrationRepository.countByEvent_IdAndStatus(eventId, RegistrationStatus.CONFIRMED)
-				+ registrationRepository.countByEvent_IdAndStatus(eventId, RegistrationStatus.CHECKED_IN);
-		if (registeredCount >= event.getCapacity()) {
+		long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
+				eventId,
+				RegistrationStatus.CAPACITY_STATUSES);
+		boolean eventFull = registeredCount >= event.getCapacity();
+		if (eventFull && !allowWaitlist) {
 			throw new ApiException(HttpStatus.CONFLICT, "EVENT_FULL", "This event is full.");
 		}
 
-		Registration registration = new Registration(
-				event,
-				request.fullName().strip(),
-				email,
-				request.mobile(),
-				generateUniqueTicketCode());
+		String fullName = request.fullName().strip();
+		String ticketCode = generateUniqueTicketCode();
+		Registration registration = eventFull
+				? Registration.waitlisted(event, fullName, email, request.mobile(), ticketCode)
+				: new Registration(event, fullName, email, request.mobile(), ticketCode);
 		return TicketResponse.from(registrationRepository.save(registration));
 	}
 

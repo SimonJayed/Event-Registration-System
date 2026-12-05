@@ -106,4 +106,38 @@ public class Event {
 	public Instant getUpdatedAt() {
 		return updatedAt;
 	}
+
+	public void updateDetails(
+			String title,
+			String description,
+			String venue,
+			Instant startsAt,
+			Instant endsAt,
+			Integer capacity) {
+		this.title = title;
+		this.description = description;
+		this.venue = venue;
+		this.startsAt = startsAt;
+		this.endsAt = endsAt;
+		this.capacity = capacity;
+	}
+
+	public void publish() {
+		if (status != EventStatus.DRAFT) {
+			throw new IllegalStateException("Only draft events can be published.");
+		}
+		if (title == null || title.isBlank() || venue == null || venue.isBlank()
+				|| startsAt == null || endsAt == null || !endsAt.isAfter(startsAt)
+				|| capacity == null || capacity < 1) {
+			throw new IllegalStateException("Event details must be valid before publishing.");
+		}
+		this.status = EventStatus.PUBLISHED;
+	}
+
+	public void close() {
+		if (status != EventStatus.PUBLISHED) {
+			throw new IllegalStateException("Only published events can be closed.");
+		}
+		this.status = EventStatus.CLOSED;
+	}
 }

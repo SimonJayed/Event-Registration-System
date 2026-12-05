@@ -65,4 +65,61 @@ describe('API client', () => {
     expect(fetchMock.mock.calls[4][0]).toBe('/api/auth/csrf')
     expect(fetchMock.mock.calls[4][1]).toMatchObject({ credentials: 'include' })
   })
+
+  it('sends CSRF token on waitlist registration and ticket cancellation', async () => {
+    const { api } = await import('./client')
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-w1' }))
+      .mockResolvedValueOnce(jsonResponse({ ticketCode: 'ERS-WAIT1', status: 'WAITLISTED' }, 201))
+      .mockResolvedValueOnce(jsonResponse({ ticketCode: 'ERS-WAIT1', status: 'CANCELLED' }, 200))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const waitlisted = await api.events.joinWaitlist(7, {
+      fullName: 'Wait Attendee',
+      email: 'wait@example.com',
+      mobile: '09171234567',
+    })
+    const cancelled = await api.tickets.cancel({
+      ticketCode: waitlisted.ticketCode,
+      email: 'wait@example.com',
+    })
+
+    expect(waitlisted.status).toBe('WAITLISTED')
+    expect(cancelled.status).toBe('CANCELLED')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/events/7/waitlist')
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/tickets/cancel')
+    expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get('X-XSRF-TOKEN')).toBe('csrf-w1')
+  })
+
+  it('supports staff event management, undo check-in, and CSV export URLs', async () => {
+    const { api } = await import('./client')
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-s1' }))
+      .mockResolvedValueOnce(jsonResponse({ id: 9, status: 'DRAFT' }, 201))
+      .mockResolvedValueOnce(jsonResponse({ id: 9, status: 'PUBLISHED' }, 200))
+      .mockResolvedValueOnce(jsonResponse({ id: 1, status: 'CONFIRMED' }, 200))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const created = await api.staff.createEvent({
+      title: 'New Event',
+      description: 'Desc',
+      venue: 'Venue',
+      startsAt: '2026-12-20T09:00:00+08:00',
+      endsAt: '2026-12-20T17:00:00+08:00',
+      capacity: 25,
+    })
+    const published = await api.staff.publishEvent(9)
+    const undone = await api.staff.undoCheckIn(9, 'ERS-1234')
+
+    expect(created.status).toBe('DRAFT')
+    expect(published.status).toBe('PUBLISHED')
+    expect(undone.status).toBe('CONFIRMED')
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/staff/events/9/publish')
+    expect(fetchMock.mock.calls[3][0]).toBe('/api/staff/events/9/check-ins/undo')
+    expect(api.staff.exportRegistrationsUrl(9, 'Alice')).toBe(
+      '/api/staff/events/9/registrations/export?search=Alice',
+    )
+  })
 })

@@ -4,12 +4,15 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 
+import com.cubetech.eventregistration.common.error.ApiException;
 import com.cubetech.eventregistration.common.time.ApiTime;
 import com.cubetech.eventregistration.registration.Registration;
 import com.cubetech.eventregistration.registration.RegistrationRepository;
 import com.cubetech.eventregistration.registration.RegistrationStatus;
 import com.cubetech.eventregistration.staff.StaffUser;
 import com.cubetech.eventregistration.staff.StaffUserRepository;
+import com.cubetech.eventregistration.staff.dto.StaffRegistrationResponse;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -61,6 +64,24 @@ public class CheckInService {
 				registration.getFullName(),
 				ApiTime.inManila(registration.getCheckedInAt()),
 				null);
+	}
+
+	@Transactional
+	public StaffRegistrationResponse undoCheckIn(Long eventId, String ticketCode) {
+		Registration registration = registrationRepository
+				.findByEventIdAndTicketCodeForUpdate(eventId, ticketCode)
+				.orElseThrow(() -> new ApiException(
+						HttpStatus.NOT_FOUND,
+						"REGISTRATION_NOT_FOUND",
+						"Registration not found."));
+		if (registration.getStatus() != RegistrationStatus.CHECKED_IN) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"NOT_CHECKED_IN",
+					"Only checked-in registrations can be undone.");
+		}
+		registration.undoCheckIn();
+		return StaffRegistrationResponse.from(registrationRepository.saveAndFlush(registration));
 	}
 
 	private static CheckInResponse invalidTicket() {

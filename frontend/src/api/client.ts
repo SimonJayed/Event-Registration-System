@@ -4,7 +4,9 @@ import type {
   EventDetail,
   EventListItem,
   StaffEvent,
+  StaffEventInput,
   StaffProfile,
+  StaffRegistration,
   StaffRegistrations,
   Ticket,
 } from './types'
@@ -169,10 +171,20 @@ export const api = {
         method: 'POST',
         body: attendee,
       }),
+    joinWaitlist: (
+      eventId: number,
+      attendee: { fullName: string; email: string; mobile: string },
+    ) =>
+      request<Ticket>(`/events/${eventId}/waitlist`, {
+        method: 'POST',
+        body: attendee,
+      }),
   },
   tickets: {
     lookup: (details: { ticketCode: string; email?: string; mobile?: string }) =>
       request<Ticket>('/tickets/lookup', { method: 'POST', body: details }),
+    cancel: (details: { ticketCode: string; email?: string; mobile?: string }) =>
+      request<Ticket>('/tickets/cancel', { method: 'POST', body: details }),
   },
   auth: {
     async login(credentials: { username: string; password: string }) {
@@ -193,14 +205,34 @@ export const api = {
   },
   staff: {
     events: () => request<StaffEvent[]>('/staff/events'),
+    createEvent: (details: StaffEventInput) =>
+      request<StaffEvent>('/staff/events', { method: 'POST', body: details }),
+    updateEvent: (eventId: number, details: StaffEventInput) =>
+      request<StaffEvent>(`/staff/events/${eventId}`, {
+        method: 'PUT',
+        body: details,
+      }),
+    publishEvent: (eventId: number) =>
+      request<StaffEvent>(`/staff/events/${eventId}/publish`, { method: 'POST' }),
+    closeEvent: (eventId: number) =>
+      request<StaffEvent>(`/staff/events/${eventId}/close`, { method: 'POST' }),
     registrations: (eventId: number, search: string) => {
       const query = search ? `?search=${encodeURIComponent(search)}` : ''
       return request<StaffRegistrations>(
         `/staff/events/${eventId}/registrations${query}`,
       )
     },
+    exportRegistrationsUrl: (eventId: number, search: string) => {
+      const query = search ? `?search=${encodeURIComponent(search)}` : ''
+      return `${apiBaseUrl}/staff/events/${eventId}/registrations/export${query}`
+    },
     checkIn: (eventId: number, ticketCode: string) =>
       request<CheckInResult>(`/staff/events/${eventId}/check-ins`, {
+        method: 'POST',
+        body: { ticketCode },
+      }),
+    undoCheckIn: (eventId: number, ticketCode: string) =>
+      request<StaffRegistration>(`/staff/events/${eventId}/check-ins/undo`, {
         method: 'POST',
         body: { ticketCode },
       }),

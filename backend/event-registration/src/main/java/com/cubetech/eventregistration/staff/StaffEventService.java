@@ -7,9 +7,12 @@ import com.cubetech.eventregistration.common.error.ApiException;
 import com.cubetech.eventregistration.common.time.ApiTime;
 import com.cubetech.eventregistration.event.Event;
 import com.cubetech.eventregistration.event.EventRepository;
+import com.cubetech.eventregistration.event.EventStatus;
+import com.cubetech.eventregistration.registration.Registration;
 import com.cubetech.eventregistration.registration.RegistrationRepository;
 import com.cubetech.eventregistration.registration.RegistrationStatus;
 import com.cubetech.eventregistration.staff.dto.StaffEventRegistrationsResponse;
+import com.cubetech.eventregistration.staff.dto.StaffEventRequest;
 import com.cubetech.eventregistration.staff.dto.StaffEventResponse;
 import com.cubetech.eventregistration.staff.dto.StaffRegistrationResponse;
 import org.springframework.http.HttpStatus;
@@ -30,36 +33,103 @@ public class StaffEventService {
 	@Transactional(readOnly = true)
 	public List<StaffEventResponse> listEvents() {
 		return eventRepository.findAllByOrderByStartsAtAsc().stream()
-				.map(event -> new StaffEventResponse(
-						event.getId(),
-						event.getTitle(),
-						event.getVenue(),
-						ApiTime.inManila(event.getStartsAt()),
-						ApiTime.inManila(event.getEndsAt()),
-						event.getCapacity(),
-						registrationRepository.countByEvent_Id(event.getId()),
-						registrationRepository.countByEvent_IdAndStatus(
-								event.getId(),
-								RegistrationStatus.CHECKED_IN),
-						event.getStatus()))
+				.map(this::toStaffEventResponse)
 				.toList();
+	}
+
+	@Transactional
+	public StaffEventResponse createEvent(StaffEventRequest request) {
+		Event event = new Event(
+				request.title(),
+				request.description(),
+				request.venue(),
+				request.startsAt().toInstant(),
+				request.endsAt().toInstant(),
+				request.capacity(),
+				EventStatus.DRAFT);
+		return toStaffEventResponse(eventRepository.saveAndFlush(event));
+	}
+
+	@Transactional
+	public StaffEventResponse updateEvent(Long eventId, StaffEventRequest request) {
+		Event event = eventRepository.findByIdForUpdate(eventId)
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+		if (event.getStatus() == EventStatus.CLOSED) {
+			throw new ApiException(HttpStatus.CONFLICT, "EVENT_CLOSED", "Closed events cannot be edited.");
+		}
+
+		long activeCount = registrationRepository.countByEvent_IdAndStatusIn(
+				eventId,
+				RegistrationStatus.CAPACITY_STATUSES);
+		if (request.capacity() < activeCount) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"CAPACITY_BELOW_REGISTERED",
+					"Capacity cannot be lower than active registrations (" + activeCount + ").");
+		}
+
+		event.updateDetails(
+				request.title(),
+				request.description(),
+				request.venue(),
+				request.startsAt().toInstant(),
+				request.endsAt().toInstant(),
+				request.capacity());
+		return toStaffEventResponse(eventRepository.saveAndFlush(event));
+	}
+
+	@Transactional
+	public StaffEventResponse publishEvent(Long eventId) {
+		Event event = eventRepository.findByIdForUpdate(eventId)
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+		if (event.getStatus() != EventStatus.DRAFT) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"INVALID_EVENT_STATUS",
+					"Only draft events can be published.");
+		}
+		if (event.getTitle() == null || event.getTitle().isBlank()
+				|| event.getVenue() == null || event.getVenue().isBlank()
+				|| event.getStartsAt() == null || event.getEndsAt() == null
+				|| !event.getEndsAt().isAfter(event.getStartsAt())
+				|| event.getCapacity() == null || event.getCapacity() < 1) {
+			throw new ApiException(
+					HttpStatus.BAD_REQUEST,
+					"INVALID_EVENT_DETAILS",
+					"Event details must be valid before publishing.");
+		}
+
+		event.publish();
+		return toStaffEventResponse(eventRepository.saveAndFlush(event));
+	}
+
+	@Transactional
+	public StaffEventResponse closeEvent(Long eventId) {
+		Event event = eventRepository.findByIdForUpdate(eventId)
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+		if (event.getStatus() != EventStatus.PUBLISHED) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"INVALID_EVENT_STATUS",
+					"Only published events can be closed.");
+		}
+
+		event.close();
+		return toStaffEventResponse(eventRepository.saveAndFlush(event));
 	}
 
 	@Transactional(readOnly = true)
 	public StaffEventRegistrationsResponse listRegistrations(Long eventId, String search) {
 		Event event = eventRepository.findById(eventId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
-		long registeredCount = registrationRepository.countByEvent_Id(eventId);
+		long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
+				eventId,
+				RegistrationStatus.CAPACITY_STATUSES);
 		long checkedInCount = registrationRepository.countByEvent_IdAndStatus(
 				eventId,
 				RegistrationStatus.CHECKED_IN);
-		String normalizedSearch = normalizeSearch(search);
 
-		List<StaffRegistrationResponse> registrations = registrationRepository
-				.findAllByEvent_IdOrderByRegisteredAtDesc(eventId).stream()
-				.filter(registration -> normalizedSearch == null
-						|| registration.getFullName().toLowerCase(Locale.ROOT).contains(normalizedSearch)
-						|| registration.getTicketCode().toLowerCase(Locale.ROOT).contains(normalizedSearch))
+		List<StaffRegistrationResponse> registrations = filterRegistrations(eventId, search).stream()
 				.map(StaffRegistrationResponse::from)
 				.toList();
 
@@ -67,6 +137,75 @@ public class StaffEventService {
 				new StaffEventRegistrationsResponse.EventSummary(event.getId(), event.getTitle(), event.getCapacity()),
 				new StaffEventRegistrationsResponse.Totals(registeredCount, checkedInCount),
 				registrations);
+	}
+
+	@Transactional(readOnly = true)
+	public String exportRegistrationsCsv(Long eventId, String search) {
+		eventRepository.findById(eventId)
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+
+		StringBuilder csv = new StringBuilder();
+		csv.append("Ticket Code,Full Name,Email,Mobile,Registered At,Status,Check-in Time\n");
+		for (Registration registration : filterRegistrations(eventId, search)) {
+			String checkedInAt = registration.getCheckedInAt() == null
+					? ""
+					: ApiTime.inManila(registration.getCheckedInAt()).toString();
+			csv.append(csvCell(registration.getTicketCode())).append(',')
+					.append(csvCell(registration.getFullName())).append(',')
+					.append(csvCell(registration.getEmail())).append(',')
+					.append(csvCell(registration.getMobile())).append(',')
+					.append(csvCell(ApiTime.inManila(registration.getRegisteredAt()).toString())).append(',')
+					.append(csvCell(registration.getStatus().name())).append(',')
+					.append(csvCell(checkedInAt)).append('\n');
+		}
+		return csv.toString();
+	}
+
+	private List<Registration> filterRegistrations(Long eventId, String search) {
+		String normalizedSearch = normalizeSearch(search);
+		return registrationRepository.findAllByEvent_IdOrderByRegisteredAtDesc(eventId).stream()
+				.filter(registration -> normalizedSearch == null
+						|| registration.getFullName().toLowerCase(Locale.ROOT).contains(normalizedSearch)
+						|| registration.getTicketCode().toLowerCase(Locale.ROOT).contains(normalizedSearch))
+				.toList();
+	}
+
+	private StaffEventResponse toStaffEventResponse(Event event) {
+		return new StaffEventResponse(
+				event.getId(),
+				event.getTitle(),
+				event.getDescription(),
+				event.getVenue(),
+				ApiTime.inManila(event.getStartsAt()),
+				ApiTime.inManila(event.getEndsAt()),
+				event.getCapacity(),
+				registrationRepository.countByEvent_IdAndStatusIn(
+						event.getId(),
+						RegistrationStatus.CAPACITY_STATUSES),
+				registrationRepository.countByEvent_IdAndStatus(
+						event.getId(),
+						RegistrationStatus.CHECKED_IN),
+				event.getStatus());
+	}
+
+	private static String csvCell(String value) {
+		if (value == null) {
+			return "";
+		}
+		String sanitized = value;
+		if (!sanitized.isEmpty()) {
+			char first = sanitized.charAt(0);
+			if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+				sanitized = "'" + sanitized;
+			}
+		}
+		if (sanitized.indexOf(',') >= 0
+				|| sanitized.indexOf('"') >= 0
+				|| sanitized.indexOf('\n') >= 0
+				|| sanitized.indexOf('\r') >= 0) {
+			return "\"" + sanitized.replace("\"", "\"\"") + "\"";
+		}
+		return sanitized;
 	}
 
 	private static String normalizeSearch(String search) {

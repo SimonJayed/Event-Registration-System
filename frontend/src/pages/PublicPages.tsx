@@ -10,6 +10,7 @@ import { ApiError, api } from '../api/client'
 import type { EventDetail, EventListItem, Ticket } from '../api/types'
 import { useAuth } from '../auth/useAuth'
 import { formatDateTime } from '../components/DateTime'
+import { FALLBACK_EVENT_COVER_SRC, getEventCoverAsset } from '../components/eventMedia'
 import { Icon } from '../components/Icons'
 import { EmptyState, ErrorState, LoadingState, Notice } from '../components/States'
 import { TicketPass } from '../components/TicketPass'
@@ -30,6 +31,7 @@ function eventDateParts(value: string) {
 
 function EventRow({ event }: { event: EventListItem }) {
   const date = eventDateParts(event.startsAt)
+  const cover = getEventCoverAsset(event.title)
   const available = event.spotsLeft > 0
   const capacityPercent =
     event.capacity > 0
@@ -37,7 +39,18 @@ function EventRow({ event }: { event: EventListItem }) {
       : 0
 
   return (
-    <article className="event-row border-b border-line">
+    <article className="event-row">
+      <Link className="event-card-cover" to={`/events/${event.id}`}>
+        <img
+          alt={cover.alt}
+          src={cover.src}
+          onError={(imgEvent) => {
+            if (!imgEvent.currentTarget.src.endsWith(FALLBACK_EVENT_COVER_SRC)) {
+              imgEvent.currentTarget.src = FALLBACK_EVENT_COVER_SRC
+            }
+          }}
+        />
+      </Link>
       <div className="event-date-block" aria-label={formatDateTime(event.startsAt, false)}>
         <strong>{date.day}</strong>
         <span>{date.month}</span>
@@ -77,9 +90,9 @@ function EventRow({ event }: { event: EventListItem }) {
           <div className="capacity-fill" style={{ width: `${capacityPercent}%` }} />
         </div>
       </div>
-      <Link className="event-row-action" to={`/events/${event.id}`}>
+      <Link className="button-secondary min-h-10 shrink-0 px-3.5 py-2" to={`/events/${event.id}`}>
         View event
-        <Icon name="arrow-right" width={17} height={17} />
+        <Icon name="arrow-right" width={16} height={16} />
       </Link>
     </article>
   )
@@ -287,30 +300,63 @@ export function EventDetailsPage() {
           <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
         </div>
       )}
-      {!loading && !error && event && (
-        <article className="mx-auto mt-8 max-w-4xl">
-          <div className="event-record-heading">
-            <p className="code-text text-xs font-semibold text-blue">
-              EVENT RECORD {String(event.id).padStart(4, '0')}
-            </p>
-            <h1 className="page-title mt-3">{event.title}</h1>
-            <p className="page-copy mt-4">{event.description}</p>
-          </div>
-          <EventFacts event={event} />
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            {event.spotsLeft > 0 ? (
-              <Link className="button-primary" to={`/events/${event.id}/register`}>
-                Register for this event
+      {!loading && !error && event && (() => {
+        const cover = getEventCoverAsset(event.title)
+        return (
+          <article className="mx-auto mt-8 max-w-4xl rounded-2xl border border-line bg-white p-6 shadow-xs sm:p-8">
+            <div className="event-detail-cover mb-6">
+              <img
+                alt={cover.alt}
+                src={cover.src}
+                onError={(imgEvent) => {
+                  if (!imgEvent.currentTarget.src.endsWith(FALLBACK_EVENT_COVER_SRC)) {
+                    imgEvent.currentTarget.src = FALLBACK_EVENT_COVER_SRC
+                  }
+                }}
+              />
+            </div>
+            <div className="event-record-heading">
+              <p className="code-text text-xs font-semibold text-blue">
+                EVENT RECORD {String(event.id).padStart(4, '0')}
+              </p>
+              <h1 className="page-title mt-3">{event.title}</h1>
+              {event.description && <p className="page-copy mt-4">{event.description}</p>}
+            </div>
+            <EventFacts event={event} />
+            <ul className="mt-6 grid gap-2 text-sm text-muted sm:grid-cols-3">
+              <li className="flex items-center gap-2">
+                <Icon name="clock" className="shrink-0 text-blue" size={16} />
+                Asia/Manila (UTC+8)
+              </li>
+              <li className="flex items-center gap-2">
+                <Icon name="people" className="shrink-0 text-blue" size={16} />
+                {event.capacity} total seats
+              </li>
+              <li className="flex items-center gap-2">
+                <Icon name="qr-code" className="shrink-0 text-blue" size={16} />
+                QR pass issued on confirmation
+              </li>
+            </ul>
+            <div className="mt-8 flex flex-wrap items-center gap-4">
+              {event.spotsLeft > 0 ? (
+                <Link className="button-primary" to={`/events/${event.id}/register`}>
+                  Register for this event
+                </Link>
+              ) : (
+                <>
+                  <span className="status-pill status-full">Registration full</span>
+                  <Link className="button-secondary" to={`/events/${event.id}/register`}>
+                    Join waitlist
+                  </Link>
+                </>
+              )}
+              <Link className="text-link text-sm" to="/tickets/lookup">
+                Already registered? Retrieve your ticket
               </Link>
-            ) : (
-              <span className="status-pill status-full">Registration full</span>
-            )}
-            <Link className="text-link text-sm" to="/tickets/lookup">
-              Already registered? Retrieve your ticket
-            </Link>
-          </div>
-        </article>
-      )}
+            </div>
+          </article>
+        )
+      })()}
     </main>
   )
 }
@@ -388,12 +434,18 @@ export function RegistrationPage() {
     setSubmitting(true)
     setSubmitError(null)
     try {
-      const ticket = await api.events.register(eventId, {
+      const payload = {
         fullName: form.fullName.trim(),
         email: form.email.trim().toLowerCase(),
         mobile: form.mobile.trim(),
+      }
+      const ticket =
+        event && event.spotsLeft < 1
+          ? await api.events.joinWaitlist(eventId, payload)
+          : await api.events.register(eventId, payload)
+      navigate('/tickets/confirmation', {
+        state: { ticket, contact: { email: ticket.attendee.email } },
       })
-      navigate('/tickets/confirmation', { state: { ticket } })
     } catch (cause) {
       if (cause instanceof ApiError && Object.keys(cause.fieldErrors).length > 0) {
         setFieldErrors(cause.fieldErrors)
@@ -433,19 +485,8 @@ export function RegistrationPage() {
       </main>
     )
   }
-  if (event.spotsLeft < 1) {
-    return (
-      <main className="page-width flex-1 py-12">
-        <h1 className="page-title">Registration is full</h1>
-        <p className="page-copy mt-4">
-          There are no remaining places for {event.title}.
-        </p>
-        <Link className="button-secondary mt-7" to={`/events/${event.id}`}>
-          View event details
-        </Link>
-      </main>
-    )
-  }
+
+  const isWaitlist = event.spotsLeft < 1
 
   return (
     <main className="page-width flex-1 py-10 sm:py-14">
@@ -459,10 +500,12 @@ export function RegistrationPage() {
             EVENT RECORD {String(event.id).padStart(4, '0')}
           </p>
           <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
-            Register for {event.title}
+            {isWaitlist ? `Join waitlist for ${event.title}` : `Register for ${event.title}`}
           </h1>
           <p className="page-copy mt-4">
-            Enter your details to reserve one of the {event.spotsLeft} remaining places.
+            {isWaitlist
+              ? 'This event is currently full. Submit your details to join the waitlist.'
+              : `Enter your details to reserve one of the ${event.spotsLeft} remaining places.`}
           </p>
 
           <form className="mt-8 space-y-5" onSubmit={submitRegistration} noValidate>
@@ -524,7 +567,11 @@ export function RegistrationPage() {
               )}
             </div>
             <button className="button-primary w-full sm:w-auto" disabled={submitting}>
-              {submitting ? 'Completing registration' : 'Reserve my place'}
+              {submitting
+                ? 'Submitting'
+                : isWaitlist
+                  ? 'Join waitlist'
+                  : 'Reserve my place'}
             </button>
             <p className="text-xs leading-5 text-muted">
               Your details are used to manage this event registration and retrieve your ticket.
@@ -577,11 +624,15 @@ export function TicketLookupPage() {
     }
     setSubmitting(true)
     try {
+      const contactValue =
+        contactMethod === 'email' ? normalizedContact.toLowerCase() : normalizedContact
       const ticket = await api.tickets.lookup({
         ticketCode: normalizedCode,
-        [contactMethod]: contactMethod === 'email' ? normalizedContact.toLowerCase() : normalizedContact,
+        [contactMethod]: contactValue,
       })
-      navigate('/tickets/confirmation', { state: { ticket } })
+      navigate('/tickets/confirmation', {
+        state: { ticket, contact: { [contactMethod]: contactValue } },
+      })
     } catch (cause) {
       setError(
         cause instanceof ApiError && cause.status === 404
@@ -691,20 +742,64 @@ function isTicket(value: unknown): value is Ticket {
 
 export function TicketConfirmationPage() {
   const location = useLocation()
-  const ticket = isTicket(location.state?.ticket) ? location.state.ticket : null
+  const initialTicket = isTicket(location.state?.ticket) ? location.state.ticket : null
+  const [updatedTicket, setUpdatedTicket] = useState<Ticket | null>(null)
+  const [cancelling, setCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState<string | null>(null)
+  const ticket =
+    updatedTicket && updatedTicket.ticketCode === initialTicket?.ticketCode
+      ? updatedTicket
+      : initialTicket
 
   if (!ticket) return <Navigate to="/tickets/lookup" replace />
+
+  const contact = location.state?.contact as { email?: string; mobile?: string } | undefined
+
+  async function handleCancel() {
+    if (!ticket) return
+    setCancelling(true)
+    setCancelError(null)
+    try {
+      const cancelled = await api.tickets.cancel({
+        ticketCode: ticket.ticketCode,
+        ...(contact?.mobile ? { mobile: contact.mobile } : { email: contact?.email ?? ticket.attendee.email }),
+      })
+      setUpdatedTicket(cancelled)
+    } catch (cause) {
+      setCancelError(getErrorMessage(cause, 'Registration could not be cancelled. Try again.'))
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  const pageHeading =
+    ticket.status === 'WAITLISTED'
+      ? 'You are on the waitlist'
+      : ticket.status === 'CANCELLED'
+        ? 'Registration cancelled'
+        : ticket.status === 'CHECKED_IN'
+          ? 'Ticket checked in'
+          : 'Your ticket is ready'
 
   return (
     <main className="page-width flex-1 py-10 sm:py-14">
       <div className="mx-auto max-w-5xl">
         <div className="mb-8">
-          <h1 className="page-title">Your ticket is ready</h1>
+          <h1 className="page-title">{pageHeading}</h1>
           <p className="page-copy mt-3">
-            Save the QR code or keep your ticket code available for event check-in.
+            {ticket.status === 'WAITLISTED'
+              ? 'Keep your ticket code to check your status or cancel your waitlist spot.'
+              : ticket.status === 'CANCELLED'
+                ? 'This registration has been cancelled. You may register again if spots are open.'
+                : 'Save the QR code or keep your ticket code available for event check-in.'}
           </p>
         </div>
-        <TicketPass ticket={ticket} />
+        <TicketPass
+          ticket={ticket}
+          onCancel={handleCancel}
+          cancelling={cancelling}
+          cancelError={cancelError}
+        />
         <Link className="text-link mt-6 inline-flex items-center gap-2 text-sm" to="/">
           Browse more events
           <Icon name="arrow-right" width={17} height={17} />

@@ -18,22 +18,25 @@ export function PublicLayout() {
             <span>Event Desk</span>
           </Link>
           <nav className="flex items-center gap-2 sm:gap-6" aria-label="Main navigation">
-            <NavLink className="header-events-link" to="/">
+            <NavLink className="header-events-link gap-1.5" to="/">
+              <Icon name="calendar" size={16} />
               Find events
             </NavLink>
             <NavLink
               aria-label="Retrieve ticket"
-              className="header-link"
+              className="header-link gap-1.5"
               to="/tickets/lookup"
             >
+              <Icon name="ticket" size={16} />
               <span className="header-label-full">Retrieve ticket</span>
               <span className="header-label-short">Ticket</span>
             </NavLink>
             <NavLink
               aria-label="Staff sign in"
-              className="header-staff-link"
+              className="header-staff-link gap-1.5"
               to="/staff/login"
             >
+              <Icon name="lock" size={16} />
               <span className="header-label-full">Staff sign in</span>
               <span className="header-label-short">Staff</span>
             </NavLink>

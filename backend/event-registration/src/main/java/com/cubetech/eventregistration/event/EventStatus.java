@@ -2,5 +2,6 @@ package com.cubetech.eventregistration.event;
 
 public enum EventStatus {
 	DRAFT,
-	PUBLISHED
+	PUBLISHED,
+	CLOSED
 }

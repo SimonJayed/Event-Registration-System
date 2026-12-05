@@ -20,4 +20,9 @@ public class TicketController {
 	public TicketResponse lookup(@Valid @RequestBody TicketLookupRequest request) {
 		return ticketService.lookup(request);
 	}
+
+	@PostMapping("/api/tickets/cancel")
+	public TicketResponse cancel(@Valid @RequestBody TicketLookupRequest request) {
+		return ticketService.cancel(request);
+	}
 }

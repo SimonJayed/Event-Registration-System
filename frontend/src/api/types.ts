@@ -7,16 +7,22 @@ export interface EventListItem {
   capacity: number
   registeredCount: number
   spotsLeft: number
-  status: 'DRAFT' | 'PUBLISHED'
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
 }
 
 export interface EventDetail extends EventListItem {
   description: string
 }
 
+export type RegistrationStatus =
+  | 'CONFIRMED'
+  | 'CHECKED_IN'
+  | 'WAITLISTED'
+  | 'CANCELLED'
+
 export interface Ticket {
   ticketCode: string
-  status: 'CONFIRMED' | 'CHECKED_IN'
+  status: RegistrationStatus
   attendee: {
     fullName: string
     email: string
@@ -40,13 +46,23 @@ export interface StaffProfile {
 export interface StaffEvent {
   id: number
   title: string
+  description?: string | null
   venue: string
   startsAt: string
   endsAt: string
   capacity: number
   registeredCount: number
   checkedInCount: number
-  status: 'DRAFT' | 'PUBLISHED'
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+}
+
+export interface StaffEventInput {
+  title: string
+  description: string
+  venue: string
+  startsAt: string
+  endsAt: string
+  capacity: number
 }
 
 export interface StaffRegistration {
@@ -56,7 +72,7 @@ export interface StaffRegistration {
   mobile: string
   ticketCode: string
   registeredAt: string
-  status: 'CONFIRMED' | 'CHECKED_IN'
+  status: RegistrationStatus
   checkedInAt: string | null
 }
 

@@ -8,6 +8,7 @@ import com.cubetech.eventregistration.common.time.ApiTime;
 import com.cubetech.eventregistration.event.dto.EventDetailResponse;
 import com.cubetech.eventregistration.event.dto.EventListItemResponse;
 import com.cubetech.eventregistration.registration.RegistrationRepository;
+import com.cubetech.eventregistration.registration.RegistrationStatus;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +31,9 @@ public class EventService {
 				Instant.now())
 				.stream()
 				.map(event -> {
-					long registeredCount = registrationRepository.countByEvent_Id(event.getId());
+					long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
+							event.getId(),
+							RegistrationStatus.CAPACITY_STATUSES);
 					return new EventListItemResponse(
 							event.getId(),
 							event.getTitle(),
@@ -49,7 +52,9 @@ public class EventService {
 	public EventDetailResponse getPublishedEvent(Long eventId) {
 		Event event = eventRepository.findByIdAndStatus(eventId, EventStatus.PUBLISHED)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
-		long registeredCount = registrationRepository.countByEvent_Id(event.getId());
+		long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
+				event.getId(),
+				RegistrationStatus.CAPACITY_STATUSES);
 		return new EventDetailResponse(
 				event.getId(),
 				event.getTitle(),

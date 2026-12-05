@@ -7,9 +7,16 @@ import {
   useParams,
 } from 'react-router-dom'
 import { api } from '../api/client'
-import type { CheckInResult, StaffEvent, StaffRegistrations } from '../api/types'
+import type {
+  CheckInResult,
+  StaffEvent,
+  StaffEventInput,
+  StaffRegistrations,
+} from '../api/types'
 import { formatDateTime, isEventDay } from '../components/DateTime'
 import { Icon } from '../components/Icons'
+import { QrScanner } from '../components/QrScanner'
+import { StaffEventForm } from '../components/StaffEventForm'
 import { EmptyState, ErrorState, LoadingState, Notice } from '../components/States'
 
 function messageFrom(error: unknown, fallback: string) {
@@ -28,6 +35,12 @@ export function StaffDashboardPage() {
     events: StaffEvent[]
     error: string | null
   } | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [editingEvent, setEditingEvent] = useState<StaffEvent | null>(null)
+  const [confirmCloseId, setConfirmCloseId] = useState<number | null>(null)
+  const [busyEventId, setBusyEventId] = useState<number | null>(null)
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const currentResponse = response?.key === reloadKey ? response : null
   const events = currentResponse?.events ?? []
   const loading = currentResponse === null
@@ -54,14 +67,106 @@ export function StaffDashboardPage() {
     }
   }, [reloadKey])
 
+  async function handleCreate(payload: StaffEventInput) {
+    const created = await api.staff.createEvent(payload)
+    setCreating(false)
+    setActionError(null)
+    setActionSuccess(`Created draft event "${created.title}".`)
+    setReloadKey((key) => key + 1)
+  }
+
+  async function handleUpdate(payload: StaffEventInput) {
+    if (!editingEvent) return
+    const updated = await api.staff.updateEvent(editingEvent.id, payload)
+    setEditingEvent(null)
+    setActionError(null)
+    setActionSuccess(`Updated "${updated.title}".`)
+    setReloadKey((key) => key + 1)
+  }
+
+  async function handlePublish(event: StaffEvent) {
+    setBusyEventId(event.id)
+    setActionError(null)
+    setActionSuccess(null)
+    try {
+      const published = await api.staff.publishEvent(event.id)
+      setActionSuccess(`Published "${published.title}".`)
+      setReloadKey((key) => key + 1)
+    } catch (cause) {
+      setActionError(messageFrom(cause, 'Event could not be published.'))
+    } finally {
+      setBusyEventId(null)
+    }
+  }
+
+  async function handleClose(event: StaffEvent) {
+    setBusyEventId(event.id)
+    setActionError(null)
+    setActionSuccess(null)
+    try {
+      const closed = await api.staff.closeEvent(event.id)
+      setConfirmCloseId(null)
+      setActionSuccess(`Closed "${closed.title}". Existing registrations are preserved.`)
+      setReloadKey((key) => key + 1)
+    } catch (cause) {
+      setActionError(messageFrom(cause, 'Event could not be closed.'))
+    } finally {
+      setBusyEventId(null)
+    }
+  }
+
   return (
     <main className="page-width flex-1 py-10 sm:py-14">
-      <div className="mb-9">
-        <h1 className="page-title">Choose an event</h1>
-        <p className="page-copy mt-4">
-          Open an event to check in attendees or review its registration list.
-        </p>
+      <div className="mb-9 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="page-title">Choose an event</h1>
+          <p className="page-copy mt-4">
+            Open an event to check in attendees, review registrations, or manage event details.
+          </p>
+        </div>
+        {!creating && !editingEvent && (
+          <button
+            className="button-secondary"
+            onClick={() => {
+              setActionSuccess(null)
+              setActionError(null)
+              setCreating(true)
+            }}
+            type="button"
+          >
+            <Icon name="plus" size={16} />
+            Create event
+          </button>
+        )}
       </div>
+
+      {actionSuccess && (
+        <div className="mb-6">
+          <Notice tone="success">{actionSuccess}</Notice>
+        </div>
+      )}
+      {actionError && (
+        <div className="mb-6">
+          <Notice tone="error">{actionError}</Notice>
+        </div>
+      )}
+
+      {creating && (
+        <StaffEventForm
+          onCancel={() => setCreating(false)}
+          onSubmit={handleCreate}
+        />
+      )}
+
+      {editingEvent && (
+        <StaffEventForm
+          key={editingEvent.id}
+          initialEvent={editingEvent}
+          onCancel={() => setEditingEvent(null)}
+          onSubmit={handleUpdate}
+        />
+      )}
+
       {loading && <LoadingState message="Loading staff events" />}
       {!loading && error && (
         <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
@@ -69,7 +174,7 @@ export function StaffDashboardPage() {
       {!loading && !error && events.length === 0 && (
         <EmptyState
           title="No events to manage"
-          message="Events will appear here when they are available to staff."
+          message="Create a draft event to get started."
         />
       )}
       {!loading && !error && events.length > 0 && (
@@ -92,9 +197,19 @@ export function StaffDashboardPage() {
                 </h2>
                 <p className="mt-1 truncate text-sm text-muted">{event.venue}</p>
                 <span
-                  className={`status-pill mt-3 ${event.status === 'PUBLISHED' ? 'status-available' : 'status-draft'}`}
+                  className={`status-pill mt-3 ${
+                    event.status === 'PUBLISHED'
+                      ? 'status-available'
+                      : event.status === 'CLOSED'
+                        ? 'status-full'
+                        : 'status-draft'
+                  }`}
                 >
-                  {event.status === 'PUBLISHED' ? 'Published' : 'Draft'}
+                  {event.status === 'PUBLISHED'
+                    ? 'Published'
+                    : event.status === 'CLOSED'
+                      ? 'Closed'
+                      : 'Draft'}
                 </span>
               </div>
               <p className="staff-event-date">{formatDateTime(event.startsAt)}</p>
@@ -110,9 +225,70 @@ export function StaffDashboardPage() {
                   {event.checkedInCount} / {event.registeredCount}
                 </strong>
               </p>
-              <Link className="button-secondary min-h-10 px-3 py-2" to={`/staff/events/${event.id}`}>
-                Open event
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link className="button-primary min-h-10 px-3.5 py-2" to={`/staff/events/${event.id}`}>
+                  Open event
+                  <Icon name="arrow-right" size={16} />
+                </Link>
+                {event.status !== 'CLOSED' && (
+                  <button
+                    className="button-secondary min-h-10 px-3 py-2"
+                    disabled={busyEventId === event.id}
+                    onClick={() => {
+                      setCreating(false)
+                      setActionSuccess(null)
+                      setActionError(null)
+                      setEditingEvent(event)
+                    }}
+                    type="button"
+                  >
+                    <Icon name="pencil" size={15} />
+                    Edit
+                  </button>
+                )}
+                {event.status === 'DRAFT' && (
+                  <button
+                    className="button-secondary min-h-10 px-3 py-2"
+                    disabled={busyEventId === event.id}
+                    onClick={() => void handlePublish(event)}
+                    type="button"
+                  >
+                    <Icon name="check" size={15} />
+                    Publish
+                  </button>
+                )}
+                {event.status === 'PUBLISHED' && confirmCloseId !== event.id && (
+                  <button
+                    className="button-secondary min-h-10 px-3 py-2"
+                    disabled={busyEventId === event.id}
+                    onClick={() => setConfirmCloseId(event.id)}
+                    type="button"
+                  >
+                    <Icon name="close" size={15} />
+                    Close
+                  </button>
+                )}
+                {event.status === 'PUBLISHED' && confirmCloseId === event.id && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      className="button-secondary min-h-10 border-red px-3 py-2 text-red"
+                      disabled={busyEventId === event.id}
+                      onClick={() => void handleClose(event)}
+                      type="button"
+                    >
+                      Confirm close
+                    </button>
+                    <button
+                      className="text-link text-sm"
+                      disabled={busyEventId === event.id}
+                      onClick={() => setConfirmCloseId(null)}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+              </div>
             </article>
           ))}
         </section>
@@ -274,30 +450,37 @@ export function CheckInPage() {
   const inputRef = useRef<HTMLInputElement>(null)
   const eventIsToday = isEventDay(event.startsAt)
 
+  const processTicketCode = useCallback(
+    async (rawCode: string) => {
+      const code = rawCode.trim()
+      if (!code) {
+        setError('Enter a ticket code.')
+        return
+      }
+      setSubmitting(true)
+      setError(null)
+      setResult(null)
+      setRefreshError(false)
+      try {
+        const response = await api.staff.checkIn(event.id, code)
+        setResult(response)
+        setTicketCode('')
+        if (response.result !== 'INVALID_TICKET') {
+          setRefreshError(!(await refresh()))
+        }
+        window.setTimeout(() => inputRef.current?.focus(), 0)
+      } catch (cause) {
+        setError(messageFrom(cause, 'Check-in could not be completed. Try again.'))
+      } finally {
+        setSubmitting(false)
+      }
+    },
+    [event.id, refresh],
+  )
+
   async function submitCheckIn(formEvent: FormEvent<HTMLFormElement>) {
     formEvent.preventDefault()
-    const code = ticketCode.trim()
-    if (!code) {
-      setError('Enter a ticket code.')
-      return
-    }
-    setSubmitting(true)
-    setError(null)
-    setResult(null)
-    setRefreshError(false)
-    try {
-      const response = await api.staff.checkIn(event.id, code)
-      setResult(response)
-      setTicketCode('')
-      if (response.result !== 'INVALID_TICKET') {
-        setRefreshError(!(await refresh()))
-      }
-      window.setTimeout(() => inputRef.current?.focus(), 0)
-    } catch (cause) {
-      setError(messageFrom(cause, 'Check-in could not be completed. Try again.'))
-    } finally {
-      setSubmitting(false)
-    }
+    await processTicketCode(ticketCode)
   }
 
   return (
@@ -336,6 +519,7 @@ export function CheckInPage() {
               className="button-primary shrink-0"
               disabled={submitting || !eventIsToday}
             >
+              <Icon name="qr-code" size={17} />
               {submitting ? 'Checking ticket' : 'Check in attendee'}
             </button>
           </div>
@@ -378,6 +562,12 @@ export function CheckInPage() {
             Check-in was recorded, but event totals could not refresh. Reload the page to update them.
           </p>
         )}
+
+        <QrScanner
+          disabled={!eventIsToday}
+          onScan={processTicketCode}
+          submitting={submitting}
+        />
       </div>
 
       <aside className="check-in-side">
@@ -409,12 +599,30 @@ export function CheckInPage() {
 }
 
 export function AttendeesPage() {
-  const { event } = useOutletContext<StaffEventOutlet>()
+  const { event, refresh } = useOutletContext<StaffEventOutlet>()
   const [search, setSearch] = useState('')
   const [data, setData] = useState<StaffRegistrations | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [confirmUndoCode, setConfirmUndoCode] = useState<string | null>(null)
+  const [undoBusyCode, setUndoBusyCode] = useState<string | null>(null)
+  const [undoError, setUndoError] = useState<string | null>(null)
+
+  async function handleUndoCheckIn(ticketCode: string) {
+    setUndoBusyCode(ticketCode)
+    setUndoError(null)
+    try {
+      await api.staff.undoCheckIn(event.id, ticketCode)
+      setConfirmUndoCode(null)
+      setReloadKey((key) => key + 1)
+      await refresh()
+    } catch (cause) {
+      setUndoError(messageFrom(cause, 'Check-in could not be undone.'))
+    } finally {
+      setUndoBusyCode(null)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -449,25 +657,42 @@ export function AttendeesPage() {
             Search by attendee name or ticket code.
           </p>
         </div>
-        <label className="search-field w-full sm:max-w-sm">
-          <Icon name="search" width={18} height={18} />
-          <span className="sr-only">Search attendees</span>
-          <input
-            onChange={(inputEvent) => setSearch(inputEvent.target.value)}
-            placeholder="Search name or ticket code"
-            type="search"
-            value={search}
-          />
-        </label>
+        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
+          <label className="search-field w-full sm:w-72">
+            <Icon name="search" width={18} height={18} />
+            <span className="sr-only">Search attendees</span>
+            <input
+              onChange={(inputEvent) => setSearch(inputEvent.target.value)}
+              placeholder="Search name or ticket code"
+              type="search"
+              value={search}
+            />
+          </label>
+          <a
+            className="button-secondary min-h-10 shrink-0"
+            href={api.staff.exportRegistrationsUrl(event.id, search.trim())}
+          >
+            <Icon name="download" size={16} />
+            Export CSV
+          </a>
+        </div>
       </div>
+
+      {undoError && (
+        <div className="mt-5">
+          <Notice tone="error">{undoError}</Notice>
+        </div>
+      )}
 
       {data && (
         <div className="attendee-totals mt-6" aria-live="polite">
-          <p>
+          <p className="items-center">
+            <Icon name="people" className="text-blue" size={16} />
             <span>Registered</span>
             <strong>{data.totals.registered} / {event.capacity}</strong>
           </p>
-          <p>
+          <p className="items-center">
+            <Icon name="check" className="text-green" size={16} />
             <span>Checked in</span>
             <strong>{data.totals.checkedIn} / {data.totals.registered}</strong>
           </p>
@@ -520,15 +745,60 @@ export function AttendeesPage() {
                   <td>{formatDateTime(registration.registeredAt)}</td>
                   <td>
                     <span
-                      className={`status-pill ${registration.status === 'CHECKED_IN' ? 'status-confirmed' : 'status-pending'}`}
+                      className={`status-pill ${
+                        registration.status === 'CHECKED_IN'
+                          ? 'status-confirmed'
+                          : registration.status === 'WAITLISTED'
+                            ? 'status-full'
+                            : registration.status === 'CANCELLED'
+                              ? 'status-draft'
+                              : 'status-pending'
+                      }`}
                     >
-                      {registration.status === 'CHECKED_IN' ? 'Checked in' : 'Not checked in'}
+                      {registration.status === 'CHECKED_IN'
+                        ? 'Checked in'
+                        : registration.status === 'WAITLISTED'
+                          ? 'Waitlisted'
+                          : registration.status === 'CANCELLED'
+                            ? 'Cancelled'
+                            : 'Not checked in'}
                     </span>
                     {registration.checkedInAt && (
                       <span className="mobile-detail">
                         {formatDateTime(registration.checkedInAt)}
                       </span>
                     )}
+                    {registration.status === 'CHECKED_IN' &&
+                      (confirmUndoCode === registration.ticketCode ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <button
+                            className="button-secondary min-h-8 border-red px-2.5 py-1 text-xs text-red"
+                            disabled={undoBusyCode === registration.ticketCode}
+                            onClick={() => void handleUndoCheckIn(registration.ticketCode)}
+                            type="button"
+                          >
+                            {undoBusyCode === registration.ticketCode ? 'Undoing' : 'Confirm undo'}
+                          </button>
+                          <button
+                            className="text-link text-xs"
+                            disabled={undoBusyCode === registration.ticketCode}
+                            onClick={() => setConfirmUndoCode(null)}
+                            type="button"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          className="text-link mt-2 inline-flex items-center gap-1 text-xs"
+                          disabled={undoBusyCode !== null}
+                          onClick={() => setConfirmUndoCode(registration.ticketCode)}
+                          type="button"
+                        >
+                          <Icon name="undo" size={13} />
+                          Undo check-in
+                        </button>
+                      ))}
                   </td>
                 </tr>
               ))}

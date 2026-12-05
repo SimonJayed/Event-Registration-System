@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 
 import com.cubetech.eventregistration.event.Event;
 import com.cubetech.eventregistration.event.EventRepository;
@@ -17,11 +16,13 @@ import com.cubetech.eventregistration.staff.StaffUserRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
+@Profile("!prod")
 public class DemoDataSeeder implements ApplicationRunner {
 
 	private static final ZoneId EVENT_ZONE = ZoneId.of("Asia/Manila");
@@ -33,6 +34,28 @@ public class DemoDataSeeder implements ApplicationRunner {
 	private static final int CEBU_MEETUP_CAPACITY = 30;
 	private static final int BUILDERS_EVENT_CAPACITY = 20;
 	private static final int CEBU_MEETUP_DEMO_REGISTRATIONS = 3;
+	private static final String PLACEHOLDER_NAME_PREFIX = "Demo Attendee ";
+	private static final List<String> FICTIONAL_ATTENDEE_NAMES = List.of(
+			"Andrea Santos",
+			"Miguel Reyes",
+			"Camille Villanueva",
+			"Rafael Mendoza",
+			"Bea Dela Cruz",
+			"Paolo Bautista",
+			"Clarisse Tan",
+			"Gabriel Lim",
+			"Patricia Navarro",
+			"Marco Fernandez",
+			"Denise Aquino",
+			"Lorenzo Ramos",
+			"Hannah Castillo",
+			"Joaquin Morales",
+			"Sofia Mercado",
+			"Daniel Soriano",
+			"Katrina Ocampo",
+			"Nathaniel Cruz",
+			"Bianca Flores",
+			"Ethan Gonzales");
 
 	private final EventRepository eventRepository;
 	private final RegistrationRepository registrationRepository;
@@ -60,65 +83,77 @@ public class DemoDataSeeder implements ApplicationRunner {
 			throw new IllegalStateException("The demo staff password must not be blank.");
 		}
 
-		Event cebuMeetup = getOrCreateEvent(
+		seedEventIfAbsent(
 				CEBU_MEETUP_TITLE,
 				"Community meetup for software developers in Cebu.",
 				CEBU_MEETUP_VENUE,
 				at(2026, 12, 5, 9, 0),
 				at(2026, 12, 5, 17, 0),
-				CEBU_MEETUP_CAPACITY);
-		Event buildersEvent = getOrCreateEvent(
+				CEBU_MEETUP_CAPACITY,
+				CEBU_MEETUP_DEMO_REGISTRATIONS);
+		seedEventIfAbsent(
 				BUILDERS_EVENT_TITLE,
 				"An evening for Cebu's product builders and technology community.",
 				BUILDERS_EVENT_VENUE,
 				at(2026, 12, 12, 18, 30),
 				at(2026, 12, 12, 21, 0),
+				BUILDERS_EVENT_CAPACITY,
 				BUILDERS_EVENT_CAPACITY);
-
-		ensureRegistrationCount(cebuMeetup, CEBU_MEETUP_DEMO_REGISTRATIONS);
-		ensureRegistrationCount(buildersEvent, BUILDERS_EVENT_CAPACITY);
 		ensureDemoStaffAccount();
+		upgradePlaceholderDemoAttendees();
 	}
 
-	private Event getOrCreateEvent(String title, String description, String venue, Instant startsAt, Instant endsAt,
-			int capacity) {
-		List<Event> matches = eventRepository.findAllByTitle(title);
-		if (matches.size() > 1) {
-			throw new IllegalStateException("Multiple events already use the seeded title: " + title);
+	private void upgradePlaceholderDemoAttendees() {
+		List<Registration> placeholders = registrationRepository
+				.findAllByFullNameStartingWithOrderByIdAsc(PLACEHOLDER_NAME_PREFIX);
+		for (int index = 0; index < placeholders.size(); index++) {
+			Registration registration = placeholders.get(index);
+			String newName = FICTIONAL_ATTENDEE_NAMES.get(index % FICTIONAL_ATTENDEE_NAMES.size());
+			String currentEmail = registration.getEmail();
+			String newEmail = currentEmail;
+			if (currentEmail.startsWith("demo.event") && currentEmail.endsWith("@example.test")) {
+				String slug = newName.toLowerCase(Locale.ROOT).replace(' ', '.');
+				newEmail = slug + "." + registration.getEvent().getId() + "." + registration.getId() + "@example.test";
+			}
+			registration.updateContactIdentity(newName, newEmail);
 		}
-
-		if (matches.isEmpty()) {
-			return eventRepository.save(new Event(title, description, venue, startsAt, endsAt, capacity,
-					EventStatus.PUBLISHED));
-		}
-
-		Event event = matches.get(0);
-		if (!Objects.equals(event.getVenue(), venue)
-				|| !Objects.equals(event.getStartsAt(), startsAt)
-				|| !Objects.equals(event.getEndsAt(), endsAt)
-				|| !Objects.equals(event.getCapacity(), capacity)
-				|| event.getStatus() != EventStatus.PUBLISHED) {
-			throw new IllegalStateException("Existing event conflicts with the demo seed definition: " + title);
-		}
-		return event;
 	}
 
-	private void ensureRegistrationCount(Event event, int targetCount) {
+	private void seedEventIfAbsent(
+			String title,
+			String description,
+			String venue,
+			Instant startsAt,
+			Instant endsAt,
+			int capacity,
+			int initialRegistrations) {
+		if (!eventRepository.findAllByTitle(title).isEmpty()) {
+			return;
+		}
+		Event event = eventRepository.save(new Event(
+				title,
+				description,
+				venue,
+				startsAt,
+				endsAt,
+				capacity,
+				EventStatus.PUBLISHED));
+		seedInitialRegistrations(event, initialRegistrations);
+	}
+
+	private void seedInitialRegistrations(Event event, int targetCount) {
 		long eventId = event.getId();
 		long count = registrationRepository.countByEvent_Id(eventId);
-		if (count > event.getCapacity()) {
-			throw new IllegalStateException("Existing registrations exceed capacity for event: " + event.getTitle());
-		}
-
 		for (int sequence = 1; count < targetCount; sequence++) {
-			String email = String.format(Locale.ROOT, "demo.event%d.attendee%03d@example.test", eventId, sequence);
+			String fullName = FICTIONAL_ATTENDEE_NAMES.get((sequence - 1) % FICTIONAL_ATTENDEE_NAMES.size());
+			String slug = fullName.toLowerCase(Locale.ROOT).replace(' ', '.');
+			String email = String.format(Locale.ROOT, "%s.%d.%d@example.test", slug, eventId, sequence);
 			String ticketCode = String.format(Locale.ROOT, "DEMO-EVENT-%d-%04d", eventId, sequence);
 			if (registrationRepository.existsByEvent_IdAndEmail(eventId, email)
 					|| registrationRepository.existsByTicketCode(ticketCode)) {
 				continue;
 			}
 
-			String fullName = String.format(Locale.ROOT, "Demo Attendee %04d", sequence);
 			String mobile = String.format(Locale.ROOT, "09%09d", 170_000_000 + sequence);
 			registrationRepository.save(new Registration(event, fullName, email, mobile, ticketCode));
 			count++;

@@ -1,5 +1,6 @@
 package com.cubetech.eventregistration.checkin;
 
+import com.cubetech.eventregistration.staff.dto.StaffRegistrationResponse;
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,5 +25,12 @@ public class CheckInController {
 			@Valid @RequestBody CheckInRequest request,
 			Authentication authentication) {
 		return checkInService.checkIn(eventId, request.ticketCode(), authentication.getName());
+	}
+
+	@PostMapping("/{eventId}/check-ins/undo")
+	public StaffRegistrationResponse undoCheckIn(
+			@PathVariable Long eventId,
+			@Valid @RequestBody CheckInRequest request) {
+		return checkInService.undoCheckIn(eventId, request.ticketCode());
 	}
 }
