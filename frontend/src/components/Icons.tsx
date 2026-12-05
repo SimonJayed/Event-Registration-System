@@ -9,6 +9,8 @@ import {
   Lock,
   LogOut,
   MapPin,
+  Menu,
+  MoreVertical,
   Pencil,
   Plus,
   QrCode,
@@ -33,6 +35,8 @@ export type IconName =
   | 'arrow-left'
   | 'arrow-right'
   | 'logout'
+  | 'menu'
+  | 'more-vertical'
   | 'people'
   | 'close'
   | 'plus'
@@ -54,6 +58,8 @@ const ICON_MAP = {
   'arrow-left': ArrowLeft,
   'arrow-right': ArrowRight,
   logout: LogOut,
+  menu: Menu,
+  'more-vertical': MoreVertical,
   people: Users,
   close: X,
   plus: Plus,

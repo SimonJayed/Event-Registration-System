@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { Ticket } from '../api/types'
-import { TicketPass } from './TicketPass'
+import type { Ticket } from '../../api/types'
+import { TicketPass } from '../../components/TicketPass'
 
 function makeTicket(overrides: Partial<Ticket> = {}): Ticket {
   return {

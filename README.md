@@ -170,15 +170,49 @@ Managed by Flyway (`V1__create_initial_schema.sql` and `V2__level2_lifecycle_and
 - **Frontend:** `cd frontend; npm test; npm run lint; npm run build`
 
 ### Current Automated Test Results
-- **Backend (`.\mvnw.cmd test`):** 61 tests passed, 0 failures, 0 errors, 0 skipped (Flyway V1 and V2 validated against PostgreSQL).
-- **Frontend (`npm test`):** 12 tests passed across 4 test files.
-- **Lint (`npm run lint`):** `oxlint` passed on 25 files with 0 warnings and 0 errors.
-- **Production build (`npm run build`):** `tsc -b && vite build` succeeded.
+- **Backend (`.\mvnw.cmd test`):** Verified with Maven/JUnit against PostgreSQL (Flyway V1–V4).
+- **Frontend (`npm test`, `npm run lint`, `npm run build`):** Verified with Vitest, `oxlint`, `tsc -b`, and Vite production build.
+
+## Production Deployment Readiness
+
+The application is configured for production deployment behind HTTPS and a reverse proxy, but has **not** been deployed to a live hosting provider yet.
+
+### Required Environment Variables
+- **Database:** `DB_URL` (e.g., `jdbc:postgresql://<host>:5432/<db>`), `DB_USERNAME`, `DB_PASSWORD` (required).
+- **HTTPS, Proxy & Cookies:** `SESSION_COOKIE_SECURE` (`true` in `prod`), `SESSION_COOKIE_SAME_SITE` (`lax`), `SERVER_FORWARD_HEADERS_STRATEGY` (`framework` in `prod`), `RATE_LIMIT_TRUST_FORWARDED_FOR` (`false` by default).
+- **CORS:** `APP_CORS_ALLOWED_ORIGINS` (comma-separated explicit frontend origins; never `*`).
+- **Initial Organizer Provisioning:** `PROVISION_STAFF_ENABLED=true`, `PROVISION_STAFF_NAME`, `PROVISION_STAFF_USERNAME`, `PROVISION_STAFF_PASSWORD`, `PROVISION_STAFF_ROLE=ORGANIZER` (set for first boot, then disable `PROVISION_STAFF_ENABLED=false`).
+- **Mailtrap Email API Notifications (optional, disabled by default):**
+  - `MAILTRAP_ENABLED`: Set to `true` to enable outbound emails (`false` by default).
+  - `MAILTRAP_API_TOKEN`: Server-side Mailtrap API Bearer token (required when `MAILTRAP_ENABLED=true`).
+  - `MAILTRAP_SENDER_EMAIL`: Verified sender email address (required when `MAILTRAP_ENABLED=true`).
+  - `MAILTRAP_SENDER_NAME`: Sender display name (defaults to `avante`).
+  - `MAILTRAP_SANDBOX`: Set to `true` for Mailtrap Email Testing Sandbox (`https://sandbox.api.mailtrap.io/api/send/{inbox_id}`), or `false` for live sending (`https://send.api.mailtrap.io/api/send`).
+  - `MAILTRAP_INBOX_ID`: Required when `MAILTRAP_SANDBOX=true`; not required in live mode.
+  - `APP_FRONTEND_BASE_URL`: Optional public frontend origin (e.g., `https://events.example.com`) used to include `Retrieve Ticket` links (`/tickets/lookup`) in confirmation, waitlist, and promotion emails.
+  - *Sandbox setup:* Set `MAILTRAP_ENABLED=true`, `MAILTRAP_SANDBOX=true`, `MAILTRAP_INBOX_ID=<your-sandbox-inbox-id>`, `MAILTRAP_API_TOKEN=<your-sandbox-token>`, and `MAILTRAP_SENDER_EMAIL=no-reply@example.com`.
+  - *Switch to live sending:* Set `MAILTRAP_SANDBOX=false`, `MAILTRAP_API_TOKEN=<your-live-sending-token>`, and `MAILTRAP_SENDER_EMAIL=<your-verified-domain-sender>` (leave `MAILTRAP_INBOX_ID` empty).
+
+### Infrastructure & Runtime Assumptions
+- **PostgreSQL & Migrations:** Provision PostgreSQL and create the target database. Flyway (`V1`–`V4`) runs automatically on startup with `spring.jpa.hibernate.ddl-auto=validate` and never performs destructive resets.
+- **Backend Production Profile:** Run with `--spring.profiles.active=prod` so `DemoDataSeeder` is excluded, `Secure` session cookies are enabled, and `server.forward-headers-strategy=framework` is active.
+- **Frontend Production Build & Vercel Proxy:** Build static assets via `cd frontend; npm ci; npm run build` (Vercel root directory: `frontend`). [frontend/vercel.json](frontend/vercel.json) provides SPA fallback to `/index.html` and a same-origin `/api/:path*` rewrite—replace `YOUR_RENDER_BACKEND.onrender.com` with your Render service hostname before deploying.
+- **Render Backend (Docker) & Managed PostgreSQL:** Deploy [backend/event-registration/Dockerfile](backend/event-registration/Dockerfile) with Render root directory `backend/event-registration`. Convert Render's PostgreSQL URL into a JDBC URL (`DB_URL=jdbc:postgresql://<host>:5432/<db>`), set `DB_USERNAME` and `DB_PASSWORD`, set `APP_FRONTEND_BASE_URL` to your Vercel HTTPS URL, and set `APP_CORS_ALLOWED_ORIGINS` to your Vercel HTTPS origin if any direct cross-origin requests occur.
+- **HTTPS & Trusted Proxy:** Forwarded-header support (`SERVER_FORWARD_HEADERS_STRATEGY=framework`) and `RATE_LIMIT_TRUST_FORWARDED_FOR=true` are safe **only** behind a trusted reverse proxy that terminates TLS and strips or overwrites client-supplied `X-Forwarded-*` headers.
+- **Rate Limiting:** Enabled by default with in-memory fixed-window buckets per endpoint and client IP (`login`: 10/60s, `tickets/lookup`: 30/60s, `tickets/cancel`: 10/60s, `check-ins`: 60/60s); single-instance only.
+
+### Production Verification Checklist (Post-Deploy)
+1. Confirm `/actuator/health` returns `200 UP` over HTTPS.
+2. Confirm Flyway `V1`–`V4` applied cleanly and demo accounts (`demo.staff`) do not exist.
+3. Sign in with the provisioned `ORGANIZER` account and verify `Set-Cookie` carries `HttpOnly`, `Secure`, and `SameSite=Lax`.
+4. Verify `/staff/audit-logs` is accessible to `ORGANIZER` and returns `403` for `DOOR_STAFF`.
+5. If Mailtrap is enabled, trigger a test registration and confirm email delivery without ticket codes in the message body.
 
 ## Known Limitations & Pending Manual Verification
 
-- **Not implemented (deferred to Level 3):** Email notifications, separate Organizer vs. Door Staff roles, `audit_logs` table, rate limiting, and cloud/HTTPS deployment.
-- **Local runtime:** Configured for local development (Vite `/api` proxy to `http://localhost:8080`). `Poppins` loads from Google Fonts (`fonts.googleapis.com`), falling back to `'Segoe UI', sans-serif` offline.
+- **Deployment:** Production configuration is verified in automated tests, but live cloud/VPS hosting, DNS, TLS certificates, and external Mailtrap API delivery require a target hosting provider.
+- **Email notification deduplication:** `NotificationService` deduplicates `(registrationId, type)` in-memory (`ConcurrentHashMap`, capped at 10,000 entries per JVM instance) and resets on restart; Mailtrap delivery runs `AFTER_COMMIT` so HTTP/network failures are logged (`WARN`) without rolling back registration or cancellation transactions.
+- **Local runtime:** `Poppins` loads from Google Fonts (`fonts.googleapis.com`), falling back to `'Segoe UI', sans-serif` offline.
 - **Pending manual browser & device checks:**
   1. Full browser walkthrough of public registration and ticket lookup.
   2. Waitlist position display and attendee cancellation.

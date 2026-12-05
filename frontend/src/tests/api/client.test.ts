@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe('API client', () => {
   it('sends session credentials and the fetched CSRF token on registration', async () => {
-    const { api } = await import('./client')
+    const { api } = await import('../../api/client')
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-1' }))
@@ -44,12 +44,12 @@ describe('API client', () => {
   })
 
   it('refreshes CSRF material after login and logout', async () => {
-    const { api } = await import('./client')
+    const { api } = await import('../../api/client')
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-1' }))
       .mockResolvedValueOnce(
-        jsonResponse({ id: 8, name: 'Staff User', username: 'staff', role: 'ROLE_STAFF' }),
+        jsonResponse({ id: 8, name: 'Staff User', username: 'staff', role: 'ORGANIZER' }),
       )
       .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-2' }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -66,8 +66,29 @@ describe('API client', () => {
     expect(fetchMock.mock.calls[4][1]).toMatchObject({ credentials: 'include' })
   })
 
+  it('refreshes the CSRF token and retries once when a POST receives 403', async () => {
+    const { api } = await import('../../api/client')
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'stale-csrf' }))
+      .mockResolvedValueOnce(jsonResponse({ message: 'Access is denied.' }, 403))
+      .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'fresh-csrf' }))
+      .mockResolvedValueOnce(
+        jsonResponse({ id: 8, name: 'Staff User', username: 'staff', role: 'ORGANIZER' }),
+      )
+      .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'post-login-csrf' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const profile = await api.auth.login({ username: 'staff', password: 'example-password' })
+
+    expect(profile.username).toBe('staff')
+    expect(fetchMock).toHaveBeenCalledTimes(5)
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('X-XSRF-TOKEN')).toBe('stale-csrf')
+    expect(new Headers(fetchMock.mock.calls[3][1]?.headers).get('X-XSRF-TOKEN')).toBe('fresh-csrf')
+  })
+
   it('sends CSRF token on waitlist registration and ticket cancellation', async () => {
-    const { api } = await import('./client')
+    const { api } = await import('../../api/client')
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-w1' }))
@@ -93,7 +114,7 @@ describe('API client', () => {
   })
 
   it('supports staff event management, undo check-in, and CSV export URLs', async () => {
-    const { api } = await import('./client')
+    const { api } = await import('../../api/client')
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-s1' }))
@@ -124,7 +145,7 @@ describe('API client', () => {
   })
 
   it('sends CSRF token for staff registration cancellation and waitlist promotion', async () => {
-    const { api } = await import('./client')
+    const { api } = await import('../../api/client')
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-m17' }))

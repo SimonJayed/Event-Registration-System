@@ -2,33 +2,33 @@ import type { StaffEvent } from '../api/types'
 
 export function StaffEventMetrics({ event }: { event: StaffEvent }) {
   return (
-    <dl className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
-      <div>
-        <dt className="inline">Capacity </dt>
-        <dd className="inline font-semibold text-ink">
+    <dl className="metric-strip">
+      <div className="metric">
+        <dt>Capacity</dt>
+        <dd>
           {event.registeredCount} / {event.capacity}
         </dd>
       </div>
-      <div>
-        <dt className="inline">Confirmed </dt>
-        <dd className="inline font-semibold text-ink">{event.confirmedCount}</dd>
+      <div className="metric">
+        <dt>Confirmed</dt>
+        <dd>{event.confirmedCount}</dd>
       </div>
-      <div>
-        <dt className="inline">Checked in </dt>
-        <dd className="inline font-semibold text-ink">{event.checkedInCount}</dd>
+      <div className="metric">
+        <dt>Checked in</dt>
+        <dd>{event.checkedInCount}</dd>
       </div>
-      <div>
-        <dt className="inline">Waitlisted </dt>
-        <dd className="inline font-semibold text-ink">{event.waitlistedCount}</dd>
+      <div className="metric">
+        <dt>Waitlisted</dt>
+        <dd>{event.waitlistedCount}</dd>
       </div>
-      <div>
-        <dt className="inline">Cancelled </dt>
-        <dd className="inline font-semibold text-ink">{event.cancelledCount}</dd>
+      <div className="metric">
+        <dt>Cancelled</dt>
+        <dd>{event.cancelledCount}</dd>
       </div>
       {event.noShowCount !== null && (
-        <div>
-          <dt className="inline">No-shows </dt>
-          <dd className="inline font-semibold text-amber">{event.noShowCount}</dd>
+        <div className="metric metric-warn">
+          <dt>No-shows</dt>
+          <dd>{event.noShowCount}</dd>
         </div>
       )}
     </dl>

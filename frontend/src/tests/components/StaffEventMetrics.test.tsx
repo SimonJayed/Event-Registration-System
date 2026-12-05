@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { StaffEvent } from '../api/types'
-import { StaffEventMetrics } from './StaffEventMetrics'
+import type { StaffEvent } from '../../api/types'
+import { StaffEventMetrics } from '../../components/StaffEventMetrics'
 
 function makeStaffEvent(overrides: Partial<StaffEvent> = {}): StaffEvent {
   return {

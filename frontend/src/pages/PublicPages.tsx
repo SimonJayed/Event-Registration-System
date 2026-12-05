@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { QRCodeSVG } from 'qrcode.react'
 import {
   Link,
   Navigate,
@@ -7,150 +8,353 @@ import {
   useParams,
 } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
-import type { EventDetail, EventListItem, Ticket } from '../api/types'
+import type { EventDetail, EventListItem, PageResponse, Ticket } from '../api/types'
 import { useAuth } from '../auth/useAuth'
-import { formatDateTime } from '../components/DateTime'
-import { FALLBACK_EVENT_COVER_SRC, getEventCoverAsset } from '../components/eventMedia'
+import { BrandMark } from '../components/BrandMark'
+import {
+  formatDateOnly,
+  formatDateTime,
+  formatTimeRange,
+  getEventLifecycle,
+  groupPublicEvents,
+} from '../utils/DateTime'
 import { Icon } from '../components/Icons'
-import { EmptyState, ErrorState, LoadingState, Notice } from '../components/States'
+import { PaginationBar } from '../components/PaginationBar'
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  Notice,
+  SkeletonList,
+} from '../components/States'
 import { TicketPass } from '../components/TicketPass'
 
 function getErrorMessage(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
 }
 
-function eventDateParts(value: string) {
-  const parts = new Intl.DateTimeFormat('en-PH', {
-    timeZone: 'Asia/Manila',
-    month: 'short',
-    day: 'numeric',
-  }).formatToParts(new Date(value))
-  const fields = Object.fromEntries(parts.map(({ type, value: part }) => [type, part]))
-  return { month: fields.month ?? '', day: fields.day ?? '' }
-}
+function EventCard({ event }: { event: EventListItem }) {
+  const lifecycle = getEventLifecycle(event)
+  const isUpcoming = lifecycle === 'UPCOMING'
+  const isOngoing = lifecycle === 'ONGOING'
+  const isEnded = lifecycle === 'ENDED'
+  const available = isUpcoming && event.spotsLeft > 0
+  const waitlistOpen = isUpcoming && event.spotsLeft === 0
 
-function EventRow({ event }: { event: EventListItem }) {
-  const date = eventDateParts(event.startsAt)
-  const cover = getEventCoverAsset(event.title)
-  const available = event.spotsLeft > 0
-  const capacityPercent =
-    event.capacity > 0
-      ? Math.min(100, Math.max(0, (event.registeredCount / event.capacity) * 100))
-      : 0
+  let badgeClass = 'status-neutral'
+  let badgeLabel = 'Ended'
+  if (isUpcoming) {
+    badgeClass = available ? 'status-confirmed' : 'status-full'
+    badgeLabel = available
+      ? `${event.spotsLeft} of ${event.capacity} spots left`
+      : 'Full · Waitlist open'
+  } else if (isOngoing) {
+    badgeClass = 'status-available'
+    badgeLabel = 'Ongoing'
+  } else if (lifecycle === 'CLOSED') {
+    badgeClass = 'status-danger'
+    badgeLabel = 'Closed'
+  }
 
   return (
-    <article className="event-row">
-      <Link className="event-card-cover" to={`/events/${event.id}`}>
-        <img
-          alt={cover.alt}
-          src={cover.src}
-          onError={(imgEvent) => {
-            if (!imgEvent.currentTarget.src.endsWith(FALLBACK_EVENT_COVER_SRC)) {
-              imgEvent.currentTarget.src = FALLBACK_EVENT_COVER_SRC
-            }
-          }}
-        />
-      </Link>
-      <div className="event-date-block" aria-label={formatDateTime(event.startsAt, false)}>
-        <strong>{date.day}</strong>
-        <span>{date.month}</span>
+    <article
+      className={`flex flex-col rounded-2xl border border-line p-6 shadow-xs ${
+        isEnded ? 'bg-surface opacity-85' : 'bg-paper'
+      }`}
+    >
+      <div>
+        <span className={`status-pill ${badgeClass}`}>{badgeLabel}</span>
       </div>
-      <div className="min-w-0">
-        <h2 className="text-lg font-semibold leading-snug text-ink sm:text-xl">
-          <Link className="hover:text-blue" to={`/events/${event.id}`}>
-            {event.title}
-          </Link>
-        </h2>
-        <div className="event-meta mt-2">
-          <span className="event-meta-item">
-            <Icon name="calendar" width={16} height={16} />
-            {formatDateTime(event.startsAt)}
-          </span>
-          <span className="event-meta-item">
-            <Icon name="pin" width={16} height={16} />
-            {event.venue}
-          </span>
-        </div>
-        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
-          <span className={`status-pill ${available ? 'status-available' : 'status-full'}`}>
-            {available ? `${event.spotsLeft} spots left` : 'Registration full'}
-          </span>
-          <span className="text-xs text-muted">
-            {event.registeredCount} of {event.capacity} registered
-          </span>
-        </div>
-        <div
-          className="capacity-track mt-2 max-w-sm"
-          role="progressbar"
-          aria-label="Event capacity"
-          aria-valuemin={0}
-          aria-valuemax={event.capacity}
-          aria-valuenow={event.registeredCount}
+      <h3 className="mt-3 text-lg font-bold leading-snug text-ink">
+        <Link className="hover:text-blue-primary" to={`/events/${event.id}`}>
+          {event.title}
+        </Link>
+      </h3>
+      <div className="mt-2.5 space-y-1 text-sm text-muted">
+        <p>
+          {formatDateOnly(event.startsAt)} · {formatTimeRange(event.startsAt, event.endsAt)}
+        </p>
+        <p>{event.venue}</p>
+      </div>
+      <div className="mt-auto pt-5">
+        <Link
+          className={
+            available
+              ? 'button-primary w-full'
+              : 'button-secondary w-full'
+          }
+          to={`/events/${event.id}`}
         >
-          <div className="capacity-fill" style={{ width: `${capacityPercent}%` }} />
-        </div>
+          {waitlistOpen ? 'Join waitlist' : 'View details'}
+        </Link>
       </div>
-      <Link className="button-secondary min-h-10 shrink-0 px-3.5 py-2" to={`/events/${event.id}`}>
-        View event
-        <Icon name="arrow-right" width={16} height={16} />
-      </Link>
     </article>
   )
 }
 
-export function EventsPage() {
-  const [reloadKey, setReloadKey] = useState(0)
-  const [response, setResponse] = useState<{
-    key: number
-    events: EventListItem[]
-    error: string | null
-  } | null>(null)
-  const currentResponse = response?.key === reloadKey ? response : null
-  const events = currentResponse?.events ?? []
-  const loading = currentResponse === null
-  const error = currentResponse?.error ?? null
+const HOW_IT_WORKS_STEPS = [
+  {
+    step: '1',
+    title: 'Find an event',
+    description: 'Browse and register in a minute.',
+  },
+  {
+    step: '2',
+    title: 'Get your QR ticket',
+    description: "Or join the waitlist if it's full.",
+  },
+  {
+    step: '3',
+    title: 'Check in',
+    description: 'Show your code at the door.',
+  },
+]
+
+export function LandingPage() {
+  const [events, setEvents] = useState<EventListItem[] | null>(null)
 
   useEffect(() => {
     let active = true
     api.events
       .list()
       .then((result) => {
-        if (active) setResponse({ key: reloadKey, events: result, error: null })
-      })
-      .catch((cause: unknown) => {
         if (active) {
-          setResponse({
-            key: reloadKey,
-            events: [],
-            error: getErrorMessage(cause, 'Events could not be loaded.'),
-          })
+          setEvents(
+            result
+              .filter((event) => getEventLifecycle(event) === 'UPCOMING')
+              .slice(0, 3),
+          )
         }
+      })
+      .catch(() => {
+        if (active) setEvents([])
       })
     return () => {
       active = false
     }
-  }, [reloadKey])
+  }, [])
 
   return (
-    <main className="page-width flex-1 py-12 sm:py-16">
-      <div className="mb-10 flex flex-wrap items-end justify-between gap-5">
-        <div>
-          <h1 className="page-title">Find an event</h1>
-          <p className="page-copy mt-4">
-            Browse upcoming events, check availability, and reserve your place.
+    <main id="main-content" tabIndex={-1} className="flex-1">
+      <section className="page-width grid grid-cols-1 items-center gap-12 py-12 sm:py-16 lg:grid-cols-12 lg:gap-14">
+        <div className="min-w-0 lg:col-span-7">
+          <p className="text-sm font-semibold text-blue-primary">
+            Events move forward.
           </p>
+          <h1 className="mt-3 max-w-[16ch] text-4xl font-bold leading-[1.1] tracking-tight text-ink sm:text-5xl lg:text-6xl">
+            Your next event starts here.
+          </h1>
+          <p className="page-copy mt-5 max-w-lg">
+            Discover events, register with ease, and keep your tickets in one place.
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Link
+              className="button-primary"
+              to="/events"
+            >
+              Explore events
+              <Icon name="arrow-right" width={17} height={17} />
+            </Link>
+            <Link className="button-secondary" to="/tickets/lookup">
+              Retrieve ticket
+            </Link>
+          </div>
         </div>
-        <Link className="text-link inline-flex items-center gap-2 text-sm" to="/tickets/lookup">
-          <Icon name="ticket" width={17} height={17} />
-          Retrieve an existing ticket
-        </Link>
+
+        <div className="flex justify-center lg:col-span-5 lg:justify-end" aria-hidden="true">
+          <div className="w-full max-w-xs rounded-2xl border border-line bg-paper p-6 text-center shadow-md lg:rotate-2">
+            <span className="inline-flex rounded-full bg-blue-soft px-3 py-1 text-xs font-semibold text-blue-primary">
+              Sample ticket
+            </span>
+            <p className="mt-4 text-lg font-bold text-ink">Cebu Dev Meetup 2026</p>
+            <p className="mt-1 text-xs text-muted">
+              Dec 30 · Ayala Center Cebu
+            </p>
+            <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-paper p-3">
+              <QRCodeSVG level="M" marginSize={1} size={136} value="https://avante.events" />
+            </div>
+            <div className="mt-5 border-t border-dashed border-line-strong pt-3">
+              <span className="text-sm font-semibold text-success">Confirmed</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section
+        aria-labelledby="how-it-works-heading"
+        className="bg-blue-soft py-12 text-ink sm:py-16"
+      >
+        <div className="page-width">
+          <h2
+            className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+            id="how-it-works-heading"
+          >
+            How it works
+          </h2>
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {HOW_IT_WORKS_STEPS.map((step) => (
+              <article
+                className="rounded-2xl bg-paper p-6 text-ink shadow-xs"
+                key={step.title}
+              >
+                <span
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-blue-soft text-xs font-bold text-blue-primary"
+                  aria-hidden="true"
+                >
+                  {step.step}
+                </span>
+                <h3 className="mt-4 text-base font-bold text-ink">{step.title}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-muted">{step.description}</p>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {(events === null || events.length > 0) && (
+        <section
+          aria-labelledby="landing-upcoming-heading"
+          className="page-width py-12 sm:py-16"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h2
+              className="text-2xl font-bold tracking-tight text-ink sm:text-3xl"
+              id="landing-upcoming-heading"
+            >
+              Upcoming events
+            </h2>
+            <Link className="text-link inline-flex items-center gap-1.5 text-sm" to="/events">
+              View all events
+              <Icon name="arrow-right" size={16} />
+            </Link>
+          </div>
+          {events === null ? (
+            <SkeletonList message="Loading upcoming events" rows={3} />
+          ) : (
+            <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {events.map((event) => (
+                <EventCard key={event.id} event={event} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+    </main>
+  )
+}
+
+export function EventsPage() {
+  const [reloadKey, setReloadKey] = useState(0)
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'full'>('all')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(6)
+  const [response, setResponse] = useState<{
+    key: string
+    data: PageResponse<EventListItem> | null
+    error: string | null
+  } | null>(null)
+  const requestKey = `${reloadKey}:${page}:${pageSize}:${search.trim()}:${statusFilter}`
+  const currentResponse = response?.key === requestKey ? response : null
+  const pageData = currentResponse?.data ?? null
+  const events = pageData?.items ?? []
+  const loading = currentResponse === null
+  const error = currentResponse?.error ?? null
+  const hasFilter = statusFilter !== 'all' || Boolean(search.trim())
+  const groupedSections = groupPublicEvents(events)
+
+  useEffect(() => {
+    let active = true
+    const timer = window.setTimeout(() => {
+      api.events
+        .listPaged({
+          page,
+          size: pageSize,
+          search: search.trim(),
+          availability: statusFilter,
+        })
+        .then((result) => {
+          if (active) setResponse({ key: requestKey, data: result, error: null })
+        })
+        .catch((cause: unknown) => {
+          if (active) {
+            setResponse({
+              key: requestKey,
+              data: null,
+              error: getErrorMessage(cause, 'Events could not be loaded.'),
+            })
+          }
+        })
+    }, search ? 200 : 0)
+    return () => {
+      active = false
+      window.clearTimeout(timer)
+    }
+  }, [page, pageSize, requestKey, search, statusFilter])
+
+  const totalItems = pageData?.totalItems ?? 0
+  const currentPage = (pageData?.page ?? 0) + 1
+  const totalPages = pageData?.totalPages ?? 1
+  const startIndex = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1
+  const endIndex = totalItems === 0 ? 0 : startIndex + events.length - 1
+
+  const filterOptions: Array<{ id: 'all' | 'open' | 'full'; label: string }> = [
+    { id: 'all', label: 'All' },
+    { id: 'open', label: 'Open' },
+    { id: 'full', label: 'Full / Waitlist' },
+  ]
+
+  return (
+    <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
+      <h1 className="page-title">Events</h1>
+      <div className="mt-5 mb-8 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div
+            className="inline-flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter events by availability"
+          >
+            {filterOptions.map((option) => (
+              <button
+                aria-pressed={statusFilter === option.id}
+                className={
+                  statusFilter === option.id
+                    ? 'min-h-9 rounded-full bg-navy px-4 text-sm font-semibold text-paper'
+                    : 'min-h-9 rounded-full border border-line bg-paper px-4 text-sm font-medium text-ink hover:bg-blue-soft'
+                }
+                key={option.id}
+                onClick={() => {
+                  setStatusFilter(option.id)
+                  setPage(1)
+                }}
+                type="button"
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2.5 text-xs text-muted">Times shown in Cebu time (UTC+8)</p>
+        </div>
+        <label className="search-field w-full sm:w-72">
+          <Icon name="search" width={17} height={17} />
+          <span className="sr-only">Search events</span>
+          <input
+            onChange={(inputEvent) => {
+              setSearch(inputEvent.target.value)
+              setPage(1)
+            }}
+            placeholder="Search by title or venue"
+            type="search"
+            value={search}
+          />
+        </label>
       </div>
 
-      {loading && <LoadingState message="Loading upcoming events" />}
+      {loading && <SkeletonList message="Loading upcoming events" />}
       {!loading && error && (
         <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
       )}
-      {!loading && !error && events.length === 0 && (
+      {!loading && !error && events.length === 0 && !hasFilter && (
         <EmptyState
           title="No upcoming events"
           message="There are no published events to register for right now. Check back later."
@@ -164,70 +368,216 @@ export function EventsPage() {
           }
         />
       )}
-      {!loading && !error && events.length > 0 && (
-        <section aria-label="Upcoming events">
-          <div className="flex items-center justify-between border-b border-line pb-3 text-sm text-muted">
-            <span>{events.length} upcoming {events.length === 1 ? 'event' : 'events'}</span>
-            <span className="hidden sm:inline">Times shown in Manila time</span>
-          </div>
-          <div>
-            {events.map((event) => (
-              <EventRow key={event.id} event={event} />
-            ))}
-          </div>
-        </section>
+      {!loading && !error && events.length === 0 && hasFilter && (
+        <EmptyState
+          title="No matching events"
+          message="Try clearing the search or switching the availability filter."
+          action={
+            <button
+              className="button-secondary"
+              onClick={() => {
+                setSearch('')
+                setStatusFilter('all')
+                setPage(1)
+              }}
+              type="button"
+            >
+              Reset filters
+            </button>
+          }
+        />
+      )}
+      {!loading && !error && groupedSections.length > 0 && (
+        <div className="space-y-10">
+          {groupedSections.map((section) =>
+            section.id === 'ongoing' ? (
+              <section aria-labelledby={`public-events-${section.id}`} key={section.id} className="space-y-4">
+                <h2 className="section-title" id={`public-events-${section.id}`}>
+                  Happening now
+                </h2>
+                {section.events.map((event) => (
+                  <article
+                    className="flex flex-col justify-between gap-4 rounded-2xl border border-line bg-paper p-6 shadow-xs sm:flex-row sm:items-center"
+                    key={event.id}
+                  >
+                    <div className="min-w-0">
+                      <span className="status-pill status-available">Happening now</span>
+                      <h3 className="mt-3 text-xl font-bold text-ink">
+                        <Link className="hover:text-blue-primary" to={`/events/${event.id}`}>
+                          {event.title}
+                        </Link>
+                      </h3>
+                      <p className="mt-1 text-sm text-muted">
+                        {formatDateOnly(event.startsAt)} · {formatTimeRange(event.startsAt, event.endsAt)} · {event.venue}
+                      </p>
+                    </div>
+                    <Link className="button-primary shrink-0" to={`/events/${event.id}`}>
+                      View details
+                      <Icon name="arrow-right" size={16} />
+                    </Link>
+                  </article>
+                ))}
+              </section>
+            ) : (
+              <section aria-labelledby={`public-events-${section.id}`} key={section.id}>
+                <h2
+                  className="section-title mb-4"
+                  id={`public-events-${section.id}`}
+                >
+                  {section.title}
+                </h2>
+                <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {section.events.map((event) => (
+                    <EventCard event={event} key={event.id} />
+                  ))}
+                </div>
+              </section>
+            ),
+          )}
+          <PaginationBar
+            endIndex={endIndex}
+            itemLabel="events"
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize)
+              setPage(1)
+            }}
+            page={currentPage}
+            pageSize={pageSize}
+            pageSizeLabel="Events per page"
+            pageSizeOptions={[6, 12, 24]}
+            startIndex={startIndex}
+            totalItems={totalItems}
+            totalPages={totalPages}
+          />
+        </div>
       )}
     </main>
   )
 }
 
-function EventFacts({ event }: { event: EventDetail }) {
+function EventMetadata({ event }: { event: EventDetail }) {
+  return (
+    <dl className="mt-6 grid gap-4 border-y border-line py-5 sm:grid-cols-3">
+      <div className="flex items-start gap-2.5">
+        <Icon name="calendar" className="mt-0.5 shrink-0 text-blue-primary" width={17} height={17} />
+        <div>
+          <dt className="detail-label">Date</dt>
+          <dd className="mt-1 text-sm font-medium text-ink">{formatDateOnly(event.startsAt)}</dd>
+        </div>
+      </div>
+      <div className="flex items-start gap-2.5 sm:border-l sm:border-line sm:pl-4">
+        <Icon name="clock" className="mt-0.5 shrink-0 text-blue-primary" width={17} height={17} />
+        <div>
+          <dt className="detail-label">Time</dt>
+          <dd className="mt-1 text-sm font-medium text-ink">
+            {formatTimeRange(event.startsAt, event.endsAt)}
+          </dd>
+          <dd className="mt-0.5 text-xs text-muted">Cebu Time (UTC+8)</dd>
+        </div>
+      </div>
+      <div className="flex items-start gap-2.5 sm:border-l sm:border-line sm:pl-4">
+        <Icon name="pin" className="mt-0.5 shrink-0 text-blue-primary" width={17} height={17} />
+        <div className="min-w-0">
+          <dt className="detail-label">Venue</dt>
+          <dd className="mt-1 break-words text-sm font-medium text-ink">{event.venue}</dd>
+        </div>
+      </div>
+    </dl>
+  )
+}
+
+export function EventRegistrationCard({ event }: { event: EventDetail }) {
+  const [showForm, setShowForm] = useState(false)
+  const lifecycle = getEventLifecycle(event)
+  const isUpcoming = lifecycle === 'UPCOMING'
+  const isFull = event.spotsLeft < 1
   const capacityPercent =
     event.capacity > 0
       ? Math.min(100, Math.max(0, (event.registeredCount / event.capacity) * 100))
       : 0
 
+  let pillClass = 'status-neutral'
+  let pillLabel = 'Ended'
+  if (isUpcoming) {
+    pillClass = isFull ? 'status-full' : 'status-available'
+    pillLabel = isFull ? 'Full' : 'Open'
+  } else if (lifecycle === 'ONGOING') {
+    pillClass = 'status-available'
+    pillLabel = 'Ongoing'
+  } else if (lifecycle === 'CLOSED') {
+    pillClass = 'status-danger'
+    pillLabel = 'Closed'
+  }
+
+  const unavailableMessage =
+    lifecycle === 'ONGOING'
+      ? 'This event is currently ongoing. Registration and waitlist sign-up are closed.'
+      : lifecycle === 'CLOSED'
+        ? 'Registration for this event has been closed by the organizer.'
+        : 'This event has ended. Registration is no longer available.'
+
   return (
-    <div className="mt-8 grid gap-6 border-y border-line py-6 sm:grid-cols-2">
-      <div className="flex gap-3">
-        <Icon name="calendar" className="mt-0.5 shrink-0 text-blue" />
-        <div>
-          <p className="detail-label">Date and time</p>
-          <p className="mt-1 font-medium text-ink">{formatDateTime(event.startsAt)}</p>
-          <p className="mt-1 text-sm text-muted">Until {formatDateTime(event.endsAt)}</p>
-        </div>
-      </div>
-      <div className="flex gap-3">
-        <Icon name="pin" className="mt-0.5 shrink-0 text-blue" />
-        <div>
-          <p className="detail-label">Venue</p>
-          <p className="mt-1 font-medium text-ink">{event.venue}</p>
-        </div>
-      </div>
-      <div className="sm:col-span-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="detail-label">Registration</p>
-          <p className="text-sm text-muted">
-            {event.registeredCount} of {event.capacity} places reserved
-          </p>
-        </div>
-        <div
-          className="capacity-track mt-2"
-          role="progressbar"
-          aria-label="Event capacity"
-          aria-valuemin={0}
-          aria-valuemax={event.capacity}
-          aria-valuenow={event.registeredCount}
-        >
-          <div className="capacity-fill" style={{ width: `${capacityPercent}%` }} />
-        </div>
-        <p className="mt-2 text-sm text-muted">
-          {event.spotsLeft > 0
-            ? `${event.spotsLeft} places remaining`
-            : 'Registration is full'}
+    <aside className="rounded-2xl border border-line bg-paper p-6 shadow-sm lg:sticky lg:top-8">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className={`status-pill ${pillClass}`}>{pillLabel}</span>
+        <p className="text-sm font-medium text-muted">
+          {isFull
+            ? `${event.registeredCount} of ${event.capacity} spots reserved`
+            : `${event.spotsLeft} of ${event.capacity} spots left`}
         </p>
       </div>
-    </div>
+      <div
+        className="capacity-track mt-3"
+        role="progressbar"
+        aria-label="Event capacity"
+        aria-valuemin={0}
+        aria-valuemax={event.capacity}
+        aria-valuenow={event.registeredCount}
+      >
+        <div className="capacity-fill" style={{ width: `${capacityPercent}%` }} />
+      </div>
+
+      {!isUpcoming ? (
+        <div className="mt-5">
+          <Notice tone="info">{unavailableMessage}</Notice>
+        </div>
+      ) : !showForm ? (
+        <button
+          className="mt-6 button-primary w-full"
+          onClick={() => setShowForm(true)}
+          type="button"
+        >
+          {isFull ? 'Join waitlist' : 'Register now'}
+        </button>
+      ) : (
+        <div className="mt-6 border-t border-line pt-5">
+          <div className="mb-4 flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-ink">
+              {isFull ? 'Join waitlist' : 'Complete registration'}
+            </h2>
+            <button
+              className="text-link text-xs"
+              onClick={() => setShowForm(false)}
+              type="button"
+            >
+              Hide form
+            </button>
+          </div>
+          <RegistrationForm
+            className="space-y-4"
+            event={event}
+            submitClassName="button-primary w-full"
+          />
+        </div>
+      )}
+
+      <p className="mt-5 text-center text-sm">
+        <Link className="text-link" to="/tickets/lookup">
+          Already registered? Retrieve your ticket
+        </Link>
+      </p>
+    </aside>
   )
 }
 
@@ -276,8 +626,8 @@ export function EventDetailsPage() {
 
   if (!validEventId) {
     return (
-      <main className="page-width flex-1 py-10 sm:py-14">
-        <Link className="back-link" to="/">
+      <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
+        <Link className="back-link" to="/events">
           <Icon name="arrow-left" width={17} height={17} />
           All events
         </Link>
@@ -289,8 +639,8 @@ export function EventDetailsPage() {
   }
 
   return (
-    <main className="page-width flex-1 py-10 sm:py-14">
-      <Link className="back-link" to="/">
+    <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
+      <Link className="back-link" to="/events">
         <Icon name="arrow-left" width={17} height={17} />
         All events
       </Link>
@@ -300,63 +650,20 @@ export function EventDetailsPage() {
           <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
         </div>
       )}
-      {!loading && !error && event && (() => {
-        const cover = getEventCoverAsset(event.title)
-        return (
-          <article className="mx-auto mt-8 max-w-4xl rounded-2xl border border-line bg-white p-6 shadow-xs sm:p-8">
-            <div className="event-detail-cover mb-6">
-              <img
-                alt={cover.alt}
-                src={cover.src}
-                onError={(imgEvent) => {
-                  if (!imgEvent.currentTarget.src.endsWith(FALLBACK_EVENT_COVER_SRC)) {
-                    imgEvent.currentTarget.src = FALLBACK_EVENT_COVER_SRC
-                  }
-                }}
-              />
-            </div>
-            <div className="event-record-heading">
-              <p className="code-text text-xs font-semibold text-blue">
-                EVENT RECORD {String(event.id).padStart(4, '0')}
-              </p>
-              <h1 className="page-title mt-3">{event.title}</h1>
-              {event.description && <p className="page-copy mt-4">{event.description}</p>}
-            </div>
-            <EventFacts event={event} />
-            <ul className="mt-6 grid gap-2 text-sm text-muted sm:grid-cols-3">
-              <li className="flex items-center gap-2">
-                <Icon name="clock" className="shrink-0 text-blue" size={16} />
-                Asia/Manila (UTC+8)
-              </li>
-              <li className="flex items-center gap-2">
-                <Icon name="people" className="shrink-0 text-blue" size={16} />
-                {event.capacity} total seats
-              </li>
-              <li className="flex items-center gap-2">
-                <Icon name="qr-code" className="shrink-0 text-blue" size={16} />
-                QR pass issued on confirmation
-              </li>
-            </ul>
-            <div className="mt-8 flex flex-wrap items-center gap-4">
-              {event.spotsLeft > 0 ? (
-                <Link className="button-primary" to={`/events/${event.id}/register`}>
-                  Register for this event
-                </Link>
-              ) : (
-                <>
-                  <span className="status-pill status-full">Registration full</span>
-                  <Link className="button-secondary" to={`/events/${event.id}/register`}>
-                    Join waitlist
-                  </Link>
-                </>
-              )}
-              <Link className="text-link text-sm" to="/tickets/lookup">
-                Already registered? Retrieve your ticket
-              </Link>
-            </div>
-          </article>
-        )
-      })()}
+      {!loading && !error && event && (
+        <div className="mt-5 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start lg:gap-12">
+          <div className="min-w-0 lg:col-span-7">
+            <h1 className="text-4xl font-bold leading-tight tracking-tight text-ink sm:text-5xl">
+              {event.title}
+            </h1>
+            <EventMetadata event={event} />
+            {event.description && <p className="page-copy mt-6">{event.description}</p>}
+          </div>
+          <div className="min-w-0 lg:col-span-5">
+            <EventRegistrationCard event={event} />
+          </div>
+        </div>
+      )}
     </main>
   )
 }
@@ -367,19 +674,180 @@ interface AttendeeForm {
   mobile: string
 }
 
+function RegistrationForm({
+  event,
+  className = 'mt-8 space-y-5',
+  submitClassName = 'button-primary w-full sm:w-auto',
+}: {
+  event: EventDetail
+  className?: string
+  submitClassName?: string
+}) {
+  const navigate = useNavigate()
+  const [form, setForm] = useState<AttendeeForm>({ fullName: '', email: '', mobile: '' })
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof AttendeeForm, string>>>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const isWaitlist = event.spotsLeft < 1
+  const lifecycle = getEventLifecycle(event)
+  const isUpcoming = lifecycle === 'UPCOMING'
+
+  if (!isUpcoming) {
+    return (
+      <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
+        <Link className="back-link" to={`/events/${event.id}`}>
+          <Icon name="arrow-left" width={17} height={17} />
+          Event details
+        </Link>
+        <div className="mx-auto mt-8 max-w-2xl space-y-5">
+          <h1 className="text-3xl font-semibold tracking-tight text-ink">{event.title}</h1>
+          <Notice tone="info">
+            {lifecycle === 'ONGOING'
+              ? 'This event is currently ongoing. Registration and waitlist sign-up are closed.'
+              : lifecycle === 'CLOSED'
+                ? 'Registration for this event has been closed by the organizer.'
+                : 'This event has ended. Registration is no longer available.'}
+          </Notice>
+          <Link className="text-link inline-block text-sm" to={`/events/${event.id}`}>
+            Return to event details
+          </Link>
+        </div>
+      </main>
+    )
+  }
+
+  function updateField(field: keyof AttendeeForm, value: string) {
+    setForm((current) => ({ ...current, [field]: value }))
+    setFieldErrors((current) => ({ ...current, [field]: undefined }))
+    setSubmitError(null)
+  }
+
+  async function submitRegistration(eventObject: FormEvent<HTMLFormElement>) {
+    eventObject.preventDefault()
+    const errors: Partial<Record<keyof AttendeeForm, string>> = {}
+    if (!form.fullName.trim()) errors.fullName = 'Enter your full name.'
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      errors.email = 'Enter a valid email address.'
+    }
+    if (!/^09\d{9}$/.test(form.mobile.trim())) {
+      errors.mobile = 'Enter an 11-digit Philippine number starting with 09.'
+    }
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) return
+
+    setSubmitting(true)
+    setSubmitError(null)
+    try {
+      const payload = {
+        fullName: form.fullName.trim(),
+        email: form.email.trim().toLowerCase(),
+        mobile: form.mobile.trim(),
+      }
+      const ticket = isWaitlist
+        ? await api.events.joinWaitlist(event.id, payload)
+        : await api.events.register(event.id, payload)
+      navigate('/tickets/confirmation', {
+        state: { ticket, contact: { email: ticket.attendee.email } },
+      })
+    } catch (cause) {
+      if (cause instanceof ApiError && Object.keys(cause.fieldErrors).length > 0) {
+        setFieldErrors(cause.fieldErrors)
+      }
+      setSubmitError(
+        getErrorMessage(cause, 'Your registration could not be completed. Try again.'),
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <form className={className} onSubmit={submitRegistration} noValidate>
+      {submitError && <Notice tone="error">{submitError}</Notice>}
+      <div>
+        <label className="field-label" htmlFor="full-name">
+          Full name
+        </label>
+        <input
+          aria-describedby={fieldErrors.fullName ? 'full-name-error' : undefined}
+          aria-invalid={Boolean(fieldErrors.fullName)}
+          autoComplete="name"
+          className="field-control"
+          id="full-name"
+          maxLength={150}
+          onChange={(eventObject) => updateField('fullName', eventObject.target.value)}
+          required
+          value={form.fullName}
+        />
+        {fieldErrors.fullName && (
+          <p className="field-error" id="full-name-error">{fieldErrors.fullName}</p>
+        )}
+      </div>
+      <div>
+        <label className="field-label" htmlFor="email">
+          Email address
+        </label>
+        <input
+          aria-describedby={fieldErrors.email ? 'email-error' : undefined}
+          aria-invalid={Boolean(fieldErrors.email)}
+          autoComplete="email"
+          className="field-control"
+          id="email"
+          maxLength={255}
+          onChange={(eventObject) => updateField('email', eventObject.target.value)}
+          required
+          type="email"
+          value={form.email}
+        />
+        {fieldErrors.email && (
+          <p className="field-error" id="email-error">{fieldErrors.email}</p>
+        )}
+      </div>
+      <div>
+        <label className="field-label" htmlFor="mobile">
+          Philippine mobile number
+        </label>
+        <input
+          aria-describedby={fieldErrors.mobile ? 'mobile-error' : undefined}
+          aria-invalid={Boolean(fieldErrors.mobile)}
+          autoComplete="tel"
+          className="field-control"
+          id="mobile"
+          inputMode="numeric"
+          maxLength={11}
+          onChange={(eventObject) => updateField('mobile', eventObject.target.value)}
+          pattern="09[0-9]{9}"
+          placeholder="09XXXXXXXXX"
+          required
+          type="tel"
+          value={form.mobile}
+        />
+        {fieldErrors.mobile && (
+          <p className="field-error" id="mobile-error">{fieldErrors.mobile}</p>
+        )}
+      </div>
+      <button className={submitClassName} disabled={submitting}>
+        {submitting
+          ? 'Submitting'
+          : isWaitlist
+            ? 'Join waitlist'
+            : 'Reserve my place'}
+      </button>
+      <p className="text-xs leading-5 text-muted">
+        Your details are used to manage this event registration and retrieve your ticket.
+      </p>
+    </form>
+  )
+}
+
 export function RegistrationPage() {
   const { eventId: eventIdParam } = useParams()
   const eventId = Number(eventIdParam)
-  const navigate = useNavigate()
   const [eventResponse, setEventResponse] = useState<{
     eventId: number
     event: EventDetail | null
     error: string | null
   } | null>(null)
-  const [form, setForm] = useState<AttendeeForm>({ fullName: '', email: '', mobile: '' })
-  const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof AttendeeForm, string>>>({})
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
   const validEventId = Number.isSafeInteger(eventId) && eventId > 0
   const currentEventResponse =
     eventResponse?.eventId === eventId ? eventResponse : null
@@ -412,57 +880,11 @@ export function RegistrationPage() {
     }
   }, [eventId, validEventId])
 
-  function updateField(field: keyof AttendeeForm, value: string) {
-    setForm((current) => ({ ...current, [field]: value }))
-    setFieldErrors((current) => ({ ...current, [field]: undefined }))
-    setSubmitError(null)
-  }
-
-  async function submitRegistration(eventObject: FormEvent<HTMLFormElement>) {
-    eventObject.preventDefault()
-    const errors: Partial<Record<keyof AttendeeForm, string>> = {}
-    if (!form.fullName.trim()) errors.fullName = 'Enter your full name.'
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
-      errors.email = 'Enter a valid email address.'
-    }
-    if (!/^09\d{9}$/.test(form.mobile.trim())) {
-      errors.mobile = 'Enter an 11-digit Philippine number starting with 09.'
-    }
-    setFieldErrors(errors)
-    if (Object.keys(errors).length > 0) return
-
-    setSubmitting(true)
-    setSubmitError(null)
-    try {
-      const payload = {
-        fullName: form.fullName.trim(),
-        email: form.email.trim().toLowerCase(),
-        mobile: form.mobile.trim(),
-      }
-      const ticket =
-        event && event.spotsLeft < 1
-          ? await api.events.joinWaitlist(eventId, payload)
-          : await api.events.register(eventId, payload)
-      navigate('/tickets/confirmation', {
-        state: { ticket, contact: { email: ticket.attendee.email } },
-      })
-    } catch (cause) {
-      if (cause instanceof ApiError && Object.keys(cause.fieldErrors).length > 0) {
-        setFieldErrors(cause.fieldErrors)
-      }
-      setSubmitError(
-        getErrorMessage(cause, 'Your registration could not be completed. Try again.'),
-      )
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
   if (!validEventId) {
     return (
-      <main className="page-width flex-1 py-12">
+      <main id="main-content" tabIndex={-1} className="page-width flex-1 py-12">
         <ErrorState message="This event could not be found." />
-        <Link className="text-link mt-5 inline-block text-sm" to="/">
+        <Link className="text-link mt-5 inline-block text-sm" to="/events">
           Return to events
         </Link>
       </main>
@@ -470,16 +892,16 @@ export function RegistrationPage() {
   }
   if (loadingEvent) {
     return (
-      <main className="page-width flex-1 py-12">
+      <main id="main-content" tabIndex={-1} className="page-width flex-1 py-12">
         <LoadingState message="Loading event" />
       </main>
     )
   }
   if (eventError || !event) {
     return (
-      <main className="page-width flex-1 py-12">
+      <main id="main-content" tabIndex={-1} className="page-width flex-1 py-12">
         <ErrorState message={eventError ?? 'This event could not be found.'} />
-        <Link className="text-link mt-5 inline-block text-sm" to="/">
+        <Link className="text-link mt-5 inline-block text-sm" to="/events">
           Return to events
         </Link>
       </main>
@@ -487,19 +909,42 @@ export function RegistrationPage() {
   }
 
   const isWaitlist = event.spotsLeft < 1
+  const lifecycle = getEventLifecycle(event)
+  const isUpcoming = lifecycle === 'UPCOMING'
+
+  if (!isUpcoming) {
+    return (
+      <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
+        <Link className="back-link" to={`/events/${event.id}`}>
+          <Icon name="arrow-left" width={17} height={17} />
+          Event details
+        </Link>
+        <div className="mx-auto mt-8 max-w-2xl space-y-5">
+          <h1 className="text-3xl font-semibold tracking-tight text-ink">{event.title}</h1>
+          <Notice tone="info">
+            {lifecycle === 'ONGOING'
+              ? 'This event is currently ongoing. Registration and waitlist sign-up are closed.'
+              : lifecycle === 'CLOSED'
+                ? 'Registration for this event has been closed by the organizer.'
+                : 'This event has ended. Registration is no longer available.'}
+          </Notice>
+          <Link className="text-link inline-block text-sm" to={`/events/${event.id}`}>
+            Return to event details
+          </Link>
+        </div>
+      </main>
+    )
+  }
 
   return (
-    <main className="page-width flex-1 py-10 sm:py-14">
+    <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
       <Link className="back-link" to={`/events/${event.id}`}>
         <Icon name="arrow-left" width={17} height={17} />
         Event details
       </Link>
       <div className="mx-auto mt-8 grid max-w-5xl gap-10 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-16">
         <section>
-          <p className="code-text text-xs font-semibold text-blue">
-            EVENT RECORD {String(event.id).padStart(4, '0')}
-          </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+          <h1 className="text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
             {isWaitlist ? `Join waitlist for ${event.title}` : `Register for ${event.title}`}
           </h1>
           <p className="page-copy mt-4">
@@ -508,75 +953,7 @@ export function RegistrationPage() {
               : `Enter your details to reserve one of the ${event.spotsLeft} remaining places.`}
           </p>
 
-          <form className="mt-8 space-y-5" onSubmit={submitRegistration} noValidate>
-            {submitError && <Notice tone="error">{submitError}</Notice>}
-            <div>
-              <label className="field-label" htmlFor="full-name">
-                Full name
-              </label>
-              <input
-                autoComplete="name"
-                className="field-control"
-                id="full-name"
-                maxLength={150}
-                onChange={(eventObject) => updateField('fullName', eventObject.target.value)}
-                required
-                value={form.fullName}
-              />
-              {fieldErrors.fullName && (
-                <p className="mt-1.5 text-sm text-red">{fieldErrors.fullName}</p>
-              )}
-            </div>
-            <div>
-              <label className="field-label" htmlFor="email">
-                Email address
-              </label>
-              <input
-                autoComplete="email"
-                className="field-control"
-                id="email"
-                maxLength={255}
-                onChange={(eventObject) => updateField('email', eventObject.target.value)}
-                required
-                type="email"
-                value={form.email}
-              />
-              {fieldErrors.email && (
-                <p className="mt-1.5 text-sm text-red">{fieldErrors.email}</p>
-              )}
-            </div>
-            <div>
-              <label className="field-label" htmlFor="mobile">
-                Philippine mobile number
-              </label>
-              <input
-                autoComplete="tel"
-                className="field-control"
-                id="mobile"
-                inputMode="numeric"
-                maxLength={11}
-                onChange={(eventObject) => updateField('mobile', eventObject.target.value)}
-                pattern="09[0-9]{9}"
-                placeholder="09XXXXXXXXX"
-                required
-                type="tel"
-                value={form.mobile}
-              />
-              {fieldErrors.mobile && (
-                <p className="mt-1.5 text-sm text-red">{fieldErrors.mobile}</p>
-              )}
-            </div>
-            <button className="button-primary w-full sm:w-auto" disabled={submitting}>
-              {submitting
-                ? 'Submitting'
-                : isWaitlist
-                  ? 'Join waitlist'
-                  : 'Reserve my place'}
-            </button>
-            <p className="text-xs leading-5 text-muted">
-              Your details are used to manage this event registration and retrieve your ticket.
-            </p>
-          </form>
+          <RegistrationForm event={event} />
         </section>
 
         <aside className="event-summary">
@@ -645,23 +1022,23 @@ export function TicketLookupPage() {
   }
 
   return (
-    <main className="page-width flex-1 py-10 sm:py-14">
-      <Link className="back-link" to="/">
+    <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
+      <Link className="back-link" to="/events">
         <Icon name="arrow-left" width={17} height={17} />
         Find events
       </Link>
-      <section className="mx-auto mt-8 max-w-xl">
+      <section className="login-panel mx-auto mt-6 w-full max-w-md shadow-sm">
         <span className="ticket-heading-mark" aria-hidden="true">
           <Icon name="ticket" />
         </span>
-        <h1 className="mt-5 text-3xl font-semibold tracking-tight text-ink sm:text-4xl">
+        <h1 className="mt-5 text-3xl font-bold tracking-tight text-ink">
           Retrieve your ticket
         </h1>
-        <p className="page-copy mt-3">
-          Enter the ticket code and the same email address or mobile number used to register.
+        <p className="mt-2 text-sm leading-6 text-muted">
+          Enter your ticket code and the same email address or mobile number used to register.
         </p>
 
-        <form className="mt-8 space-y-5" onSubmit={lookupTicket} noValidate>
+        <form className="mt-6 space-y-5" onSubmit={lookupTicket} noValidate>
           {error && <Notice tone="error">{error}</Notice>}
           <div>
             <label className="field-label" htmlFor="ticket-code">
@@ -679,22 +1056,41 @@ export function TicketLookupPage() {
               value={ticketCode}
             />
           </div>
-          <div>
-            <label className="field-label" htmlFor="contact-method">
-              Verify with
-            </label>
-            <select
-              className="field-control"
-              id="contact-method"
-              onChange={(eventObject) => {
-                setContactMethod(eventObject.target.value as 'email' | 'mobile')
-                setContact('')
-              }}
-              value={contactMethod}
-            >
-              <option value="email">Email address</option>
-              <option value="mobile">Mobile number</option>
-            </select>
+          <div aria-label="Verify with" role="group">
+            <div className="grid grid-cols-2 rounded-full border border-line bg-surface p-1">
+              <button
+                aria-pressed={contactMethod === 'email'}
+                className={
+                  contactMethod === 'email'
+                    ? 'min-h-10 rounded-full bg-navy px-3 text-sm font-semibold text-paper shadow-xs'
+                    : 'min-h-10 rounded-full px-3 text-sm font-medium text-muted hover:text-ink'
+                }
+                onClick={() => {
+                  setContactMethod('email')
+                  setContact('')
+                  setError(null)
+                }}
+                type="button"
+              >
+                Email address
+              </button>
+              <button
+                aria-pressed={contactMethod === 'mobile'}
+                className={
+                  contactMethod === 'mobile'
+                    ? 'min-h-10 rounded-full bg-navy px-3 text-sm font-semibold text-paper shadow-xs'
+                    : 'min-h-10 rounded-full px-3 text-sm font-medium text-muted hover:text-ink'
+                }
+                onClick={() => {
+                  setContactMethod('mobile')
+                  setContact('')
+                  setError(null)
+                }}
+                type="button"
+              >
+                Mobile number
+              </button>
+            </div>
           </div>
           <div>
             <label className="field-label" htmlFor="contact-detail">
@@ -713,10 +1109,13 @@ export function TicketLookupPage() {
               value={contact}
             />
           </div>
-          <button className="button-primary w-full" disabled={submitting}>
+          <button
+            className="button-primary w-full"
+            disabled={submitting}
+          >
             {submitting ? 'Looking up ticket' : 'Find my ticket'}
           </button>
-          <p className="text-xs leading-5 text-muted">
+          <p className="text-center text-xs leading-5 text-muted">
             For your privacy, the same message appears when ticket details do not match.
           </p>
         </form>
@@ -782,7 +1181,7 @@ export function TicketConfirmationPage() {
           : 'Your ticket is ready'
 
   return (
-    <main className="page-width flex-1 py-10 sm:py-14">
+    <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
       <div className="mx-auto max-w-5xl">
         <div className="mb-8">
           <h1 className="page-title">{pageHeading}</h1>
@@ -800,7 +1199,7 @@ export function TicketConfirmationPage() {
           cancelling={cancelling}
           cancelError={cancelError}
         />
-        <Link className="text-link mt-6 inline-flex items-center gap-2 text-sm" to="/">
+        <Link className="text-link mt-6 inline-flex items-center gap-2 text-sm" to="/events">
           Browse more events
           <Icon name="arrow-right" width={17} height={17} />
         </Link>
@@ -845,13 +1244,9 @@ export function StaffLoginPage() {
   }
 
   return (
-    <main className="page-width flex flex-1 items-start justify-center py-12 sm:py-16">
+    <main id="main-content" tabIndex={-1} className="page-width flex flex-1 items-start justify-center py-12 sm:py-16">
       <section className="login-panel w-full max-w-md">
-        <img
-          alt="avante — Events move forward."
-          className="h-11 w-auto"
-          src="/assets/branding/avante-logo.svg"
-        />
+        <BrandMark />
         <h1 className="mt-5 text-3xl font-semibold tracking-tight text-ink">
           Staff sign in
         </h1>
@@ -924,13 +1319,13 @@ export function NotFoundPage() {
   const { status: authStatus } = useAuth()
   const isStaff = authStatus === 'authenticated'
   return (
-    <main className="page-width flex flex-1 flex-col items-center justify-center py-16 text-center">
-      <p className="code-text text-sm font-semibold text-blue">404</p>
+    <main id="main-content" tabIndex={-1} className="page-width flex flex-1 flex-col items-center justify-center py-16 text-center">
+      <p className="code-text text-sm font-semibold text-blue-primary">404</p>
       <h1 className="mt-3 text-3xl font-semibold text-ink">Page not found</h1>
       <p className="mt-3 max-w-md text-sm leading-6 text-muted">
         This page may have moved, or the address may be incorrect.
       </p>
-      <Link className="button-primary mt-6" to={isStaff ? '/staff' : '/'}>
+      <Link className="button-primary mt-6" to={isStaff ? '/staff' : '/events'}>
         {isStaff ? 'Return to staff events' : 'Browse events'}
       </Link>
     </main>

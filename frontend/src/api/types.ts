@@ -1,3 +1,6 @@
+export type EventStatus = 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+export type EventLifecycle = 'DRAFT' | 'UPCOMING' | 'ONGOING' | 'ENDED' | 'CLOSED'
+
 export interface EventListItem {
   id: number
   title: string
@@ -7,7 +10,8 @@ export interface EventListItem {
   capacity: number
   registeredCount: number
   spotsLeft: number
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+  status: EventStatus
+  lifecycle?: EventLifecycle
 }
 
 export interface EventDetail extends EventListItem {
@@ -37,11 +41,34 @@ export interface Ticket {
   }
 }
 
+export type StaffRole = 'ORGANIZER' | 'DOOR_STAFF'
+
 export interface StaffProfile {
   id: number
   name: string
   username: string
-  role: string
+  role: StaffRole
+}
+
+export interface StaffUserAccount {
+  id: number
+  name: string
+  username: string
+  role: StaffRole
+  createdAt: string
+}
+
+export interface CreateStaffUserInput {
+  name: string
+  username: string
+  password: string
+  role: StaffRole
+}
+
+export interface UpdateStaffUserInput {
+  name: string
+  role: StaffRole
+  password?: string
 }
 
 export interface StaffEvent {
@@ -58,7 +85,8 @@ export interface StaffEvent {
   waitlistedCount: number
   cancelledCount: number
   noShowCount: number | null
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
+  status: EventStatus
+  lifecycle?: EventLifecycle
 }
 
 export interface StaffEventInput {
@@ -105,6 +133,60 @@ export interface CheckInResult {
   attendeeName: string | null
   checkedInAt: string | null
   message: string | null
+}
+
+export type AuditAction =
+  | 'EVENT_CREATED'
+  | 'EVENT_UPDATED'
+  | 'EVENT_PUBLISHED'
+  | 'EVENT_CLOSED'
+  | 'EVENT_REOPENED'
+  | 'REGISTRATION_CANCELLED'
+  | 'WAITLIST_PROMOTED'
+  | 'CHECK_IN_COMPLETED'
+  | 'CHECK_IN_UNDONE'
+
+export type AuditTargetType = 'EVENT' | 'REGISTRATION'
+
+export interface AuditLog {
+  id: number
+  action: AuditAction
+  targetType: AuditTargetType
+  targetId: number
+  details: string
+  actor: {
+    id: number
+    name: string
+    username: string
+    role: StaffRole
+  }
+  createdAt: string
+}
+
+export interface PageResponse<T> {
+  items: T[]
+  page: number
+  size: number
+  totalItems: number
+  totalPages: number
+}
+
+export interface StaffRegistrationsPage {
+  event: {
+    id: number
+    title: string
+    capacity: number
+  }
+  totals: {
+    registered: number
+    checkedIn: number
+    waitlisted: number
+  }
+  items: StaffRegistration[]
+  page: number
+  size: number
+  totalItems: number
+  totalPages: number
 }
 
 export interface CsrfToken {

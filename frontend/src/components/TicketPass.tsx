@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
 import type { RegistrationStatus, Ticket } from '../api/types'
-import { formatDateTime } from './DateTime'
+import { formatDateTime } from '../utils/DateTime'
 import { Icon } from './Icons'
 
 const STATUS_META: Record<
@@ -140,7 +140,7 @@ export function TicketPass({
               {ticket.ticketCode}
             </p>
           </div>
-          <Icon name="ticket" className="text-blue" />
+          <Icon name="ticket" className="text-blue-primary" />
         </div>
         {waitlistPosition !== null && (
           <p className="mt-4 text-sm font-semibold text-amber" role="status">
@@ -153,7 +153,7 @@ export function TicketPass({
           <div className="mt-6 border-t border-line pt-5">
             {!confirmingCancel ? (
               <button
-                className="button-secondary min-h-10"
+                className="button-secondary button-sm"
                 disabled={cancelling}
                 onClick={() => setConfirmingCancel(true)}
                 type="button"
@@ -166,7 +166,7 @@ export function TicketPass({
                   Cancel this registration? This cannot be undone.
                 </span>
                 <button
-                  className="button-secondary min-h-10 border-red text-red"
+                  className="button-danger button-sm"
                   disabled={cancelling}
                   onClick={() => {
                     void onCancel?.().finally(() => setConfirmingCancel(false))
@@ -206,7 +206,7 @@ export function TicketPass({
               title={`QR code for ticket ${ticket.ticketCode}`}
             />
           </div>
-          <button className="button-secondary min-h-10" onClick={downloadQr}>
+          <button className="button-secondary button-sm" onClick={downloadQr}>
             <Icon name="download" size={16} />
             Save QR code
           </button>
