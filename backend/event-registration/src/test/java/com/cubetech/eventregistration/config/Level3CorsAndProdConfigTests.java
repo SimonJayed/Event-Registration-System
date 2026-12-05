@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.core.env.Environment;
+import org.springframework.core.env.AbstractEnvironment;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.ResourcePropertySource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
@@ -32,9 +34,6 @@ class Level3CorsAndProdConfigTests {
 	@Autowired
 	private MockMvc mockMvc;
 
-	@Autowired
-	private Environment environment;
-
 	@Test
 	void allowsConfiguredCredentialedOriginRejectsOtherOriginsAndPreservesCsrf() throws Exception {
 		mockMvc.perform(get("/api/events")
@@ -46,6 +45,14 @@ class Level3CorsAndProdConfigTests {
 		mockMvc.perform(options("/api/auth/login")
 						.header(HttpHeaders.ORIGIN, "https://app.example.com")
 						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST")
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Content-Type,X-XSRF-TOKEN"))
+				.andExpect(status().isOk())
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://app.example.com"))
+				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS, "true"));
+
+		mockMvc.perform(options("/api/staff/users/1")
+						.header(HttpHeaders.ORIGIN, "https://app.example.com")
+						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
 						.header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Content-Type,X-XSRF-TOKEN"))
 				.andExpect(status().isOk())
 				.andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "https://app.example.com"))
@@ -71,10 +78,16 @@ class Level3CorsAndProdConfigTests {
 	}
 
 	@Test
-	void prodProfileEnforcesSecureHttpOnlyCookiesAndForwardHeadersStrategy() {
-		assertEquals("true", environment.getProperty("server.servlet.session.cookie.secure"));
-		assertEquals("true", environment.getProperty("server.servlet.session.cookie.http-only"));
-		assertEquals("lax", environment.getProperty("server.servlet.session.cookie.same-site"));
-		assertEquals("framework", environment.getProperty("server.forward-headers-strategy"));
+	void prodProfileEnforcesSecureHttpOnlyCookiesAndForwardHeadersStrategy() throws Exception {
+		AbstractEnvironment isolatedProdEnv = new AbstractEnvironment() {};
+		isolatedProdEnv.getPropertySources().addLast(
+				new ResourcePropertySource(new ClassPathResource("application-prod.properties")));
+		isolatedProdEnv.getPropertySources().addLast(
+				new ResourcePropertySource(new ClassPathResource("application.properties")));
+
+		assertEquals("true", isolatedProdEnv.getProperty("server.servlet.session.cookie.secure"));
+		assertEquals("true", isolatedProdEnv.getProperty("server.servlet.session.cookie.http-only"));
+		assertEquals("lax", isolatedProdEnv.getProperty("server.servlet.session.cookie.same-site"));
+		assertEquals("framework", isolatedProdEnv.getProperty("server.forward-headers-strategy"));
 	}
 }

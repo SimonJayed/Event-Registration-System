@@ -4,15 +4,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.reset;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,26 +34,54 @@ import com.cubetech.eventregistration.ticket.dto.TicketResponse;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mail.MailSendException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mock.http.client.MockClientHttpRequest;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.client.RestClient;
 
 @SpringBootTest
 @TestPropertySource(properties = {
 		"app.mail.enabled=true",
-		"app.mail.from=no-reply@avante.test"
+		"app.mail.api-token=test-integration-token",
+		"app.mail.sender-email=no-reply@avante.test",
+		"app.mail.sender-name=avante",
+		"app.mail.sandbox=true",
+		"app.mail.inbox-id=99999",
+		"app.mail.frontend-base-url=https://avante.example"
 })
 class Level3EmailNotificationIntegrationTests {
+
+	private static final String SANDBOX_URL = "https://sandbox.api.mailtrap.io/api/send/99999";
+
+	@TestConfiguration
+	static class MockMailtrapConfig {
+
+		private final RestClient.Builder builder = RestClient.builder();
+		private final MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+
+		@Bean
+		MockRestServiceServer mailtrapMockServer() {
+			return server;
+		}
+
+		@Bean
+		@Primary
+		RestClient.Builder primaryRestClientBuilder() {
+			return builder;
+		}
+	}
 
 	@Autowired
 	private RegistrationService registrationService;
@@ -79,15 +107,15 @@ class Level3EmailNotificationIntegrationTests {
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
 
-	@MockitoBean
-	private JavaMailSender javaMailSender;
+	@Autowired
+	private MockRestServiceServer mockServer;
 
 	private Long createdEventId;
 	private Long createdStaffId;
 
 	@BeforeEach
-	void resetMock() {
-		reset(javaMailSender);
+	void resetMockServer() {
+		mockServer.reset();
 	}
 
 	@AfterEach
@@ -109,6 +137,16 @@ class Level3EmailNotificationIntegrationTests {
 
 	@Test
 	void sendsNotificationsForConfirmedWaitlistedPromotionAndBothCancellationsWithoutSecrets() {
+		List<String> capturedBodies = new ArrayList<>();
+		for (int i = 0; i < 7; i++) {
+			mockServer.expect(requestTo(SANDBOX_URL))
+					.andExpect(method(HttpMethod.POST))
+					.andExpect(header("Authorization", "Bearer test-integration-token"))
+					.andExpect(header("Content-Type", MediaType.APPLICATION_JSON_VALUE))
+					.andExpect(request -> capturedBodies.add(((MockClientHttpRequest) request).getBodyAsString()))
+					.andRespond(withSuccess("{\"success\":true}", MediaType.APPLICATION_JSON));
+		}
+
 		String staffUsername = "m25.org." + UUID.randomUUID();
 		StaffUser organizer = staffUserRepository.saveAndFlush(new StaffUser(
 				"M25 Organizer",
@@ -144,78 +182,66 @@ class Level3EmailNotificationIntegrationTests {
 		staffEventService.cancelRegistration(event.getId(), waiterOneId);
 		staffEventService.promoteNextWaitlisted(event.getId());
 
-		ArgumentCaptor<SimpleMailMessage> captor = ArgumentCaptor.forClass(SimpleMailMessage.class);
-		// 1 confirmed + 2 waitlisted + 1 attendee cancel + 1 auto-promote + 1 staff cancel + 1 manual promote = 7
-		verify(javaMailSender, times(7)).send(captor.capture());
+		mockServer.verify();
+		assertEquals(7, capturedBodies.size());
 
-		List<SimpleMailMessage> messages = captor.getAllValues();
-		for (SimpleMailMessage message : messages) {
-			String body = message.getText();
+		for (String body : capturedBodies) {
 			assertFalse(body.contains(confirmed.ticketCode()));
 			assertFalse(body.contains(waiterOne.ticketCode()));
 			assertFalse(body.contains(waiterTwo.ticketCode()));
 			assertFalse(body.contains("0917"));
 		}
 
-		assertEquals("confirmed.user@example.test", messages.get(0).getTo()[0]);
-		assertTrue(messages.get(0).getSubject().contains("Registration confirmed"));
-		assertTrue(messages.get(0).getText().contains("Retrieve Ticket"));
-
-		assertEquals("waiter.one@example.test", messages.get(1).getTo()[0]);
-		assertTrue(messages.get(1).getText().contains("#1"));
-		assertTrue(messages.get(1).getText().contains("confirmation is not guaranteed"));
-
-		assertEquals("waiter.two@example.test", messages.get(2).getTo()[0]);
-		assertTrue(messages.get(2).getText().contains("#2"));
-
-		assertEquals("confirmed.user@example.test", messages.get(3).getTo()[0]);
-		assertTrue(messages.get(3).getText().contains("cancelled as requested"));
-
-		assertEquals("waiter.one@example.test", messages.get(4).getTo()[0]);
-		assertTrue(messages.get(4).getSubject().contains("Spot confirmed"));
-
-		assertEquals("waiter.one@example.test", messages.get(5).getTo()[0]);
-		assertTrue(messages.get(5).getText().contains("cancelled by event staff"));
-
-		assertEquals("waiter.two@example.test", messages.get(6).getTo()[0]);
-		assertTrue(messages.get(6).getSubject().contains("Spot confirmed"));
+		assertTrue(capturedBodies.get(0).contains("confirmed.user@example.test"));
+		assertTrue(capturedBodies.get(0).contains("You're registered!"));
+		assertTrue(capturedBodies.get(0).contains("https://avante.example/tickets/lookup"));
+		assertTrue(capturedBodies.get(1).contains("waiter.one@example.test"));
+		assertTrue(capturedBodies.get(1).contains("#1"));
+		assertTrue(capturedBodies.get(2).contains("waiter.two@example.test"));
+		assertTrue(capturedBodies.get(2).contains("#2"));
+		assertTrue(capturedBodies.get(3).contains("Registration cancelled."));
+		assertTrue(capturedBodies.get(4).contains("Your spot is confirmed!"));
+		assertTrue(capturedBodies.get(5).contains("Your registration was cancelled."));
+		assertTrue(capturedBodies.get(6).contains("Your spot is confirmed!"));
 	}
 
 	@Test
 	void doesNotSendBeforeCommitOrOnRollbackOrFailedOperation() {
 		Event event = createPublishedEvent(1);
 
-		// Before commit: mail sender is not invoked; on rollback: mail sender is never invoked.
 		assertThrows(RuntimeException.class, () -> transactionTemplate.executeWithoutResult(status -> {
 			registrationService.register(
 					event.getId(),
 					new RegistrationRequest("Rollback Attendee", "rollback.mail@example.test", "09174444444"));
-			verifyNoInteractions(javaMailSender);
+			mockServer.verify();
 			throw new RuntimeException("Force rollback");
 		}));
-		verifyNoInteractions(javaMailSender);
+		mockServer.verify();
 
-		// Failed operation (register on full event without waitlist) does not notify.
+		mockServer.expect(requestTo(SANDBOX_URL))
+				.andRespond(withSuccess("{\"success\":true}", MediaType.APPLICATION_JSON));
 		registrationService.register(
 				event.getId(),
 				new RegistrationRequest("First Attendee", "first.mail@example.test", "09175555555"));
-		reset(javaMailSender);
+		mockServer.verify();
+		mockServer.reset();
 
 		assertThrows(ApiException.class, () -> registrationService.register(
 				event.getId(),
 				new RegistrationRequest("Rejected Attendee", "rejected.mail@example.test", "09176666666")));
-		verifyNoInteractions(javaMailSender);
+		mockServer.verify();
 	}
 
 	@Test
 	void mailDeliveryFailureDoesNotRollBackCommittedRegistration() {
 		Event event = createPublishedEvent(2);
-		doThrow(new MailSendException("SMTP timeout")).when(javaMailSender).send(any(SimpleMailMessage.class));
+		mockServer.expect(requestTo(SANDBOX_URL)).andRespond(withServerError());
 
 		TicketResponse ticket = registrationService.register(
 				event.getId(),
 				new RegistrationRequest("Resilient User", "resilient@example.test", "09177777777"));
 
+		mockServer.verify();
 		Registration persisted = registrationRepository.findByTicketCode(ticket.ticketCode()).orElseThrow();
 		assertEquals(RegistrationStatus.CONFIRMED, persisted.getStatus());
 	}
