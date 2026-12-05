@@ -10,6 +10,6 @@ public record StaffEventRegistrationsResponse(
 	public record EventSummary(Long id, String title, Integer capacity) {
 	}
 
-	public record Totals(long registered, long checkedIn) {
+	public record Totals(long registered, long checkedIn, long waitlisted) {
 	}
 }

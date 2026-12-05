@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <linearGradient id="bg-default" x1="0" y1="0" x2="640" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EAF3FE" />
+      <stop offset="100%" stop-color="#DAE9FA" />
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" rx="16" fill="url(#bg-default)" />
+  <circle cx="520" cy="84" r="80" fill="#00E5F0" fill-opacity="0.16" />
+  <rect x="128" y="68" width="384" height="224" rx="18" fill="#FFFFFF" stroke="#D6E4F5" stroke-width="2" />
+  <rect x="128" y="68" width="384" height="54" rx="18" fill="#0B6FD6" />
+  <circle cx="212" cy="68" r="10" fill="#FFFFFF" stroke="#2E4A73" stroke-width="4" />
+  <circle cx="428" cy="68" r="10" fill="#FFFFFF" stroke="#2E4A73" stroke-width="4" />
+  <rect x="168" y="152" width="124" height="14" rx="7" fill="#2E4A73" />
+  <rect x="168" y="182" width="184" height="12" rx="6" fill="#D6E4F5" />
+  <rect x="168" y="208" width="152" height="12" rx="6" fill="#D6E4F5" />
+  <rect x="396" y="152" width="76" height="76" rx="14" fill="#EAF3FE" stroke="#0B7CFF" stroke-width="2" />
+  <path d="M418 190L430 202L452 178" stroke="#0B6FD6" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

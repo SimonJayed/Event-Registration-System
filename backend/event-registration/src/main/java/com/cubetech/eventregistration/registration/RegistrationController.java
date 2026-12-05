@@ -25,4 +25,11 @@ public class RegistrationController {
 			@Valid @RequestBody RegistrationRequest request) {
 		return ResponseEntity.status(HttpStatus.CREATED).body(registrationService.register(eventId, request));
 	}
+
+	@PostMapping("/api/events/{eventId}/waitlist")
+	public ResponseEntity<TicketResponse> joinWaitlist(
+			@PathVariable Long eventId,
+			@Valid @RequestBody RegistrationRequest request) {
+		return ResponseEntity.status(HttpStatus.CREATED).body(registrationService.joinWaitlist(eventId, request));
+	}
 }

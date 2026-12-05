@@ -22,7 +22,6 @@ import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(name = "registrations", uniqueConstraints = {
-		@UniqueConstraint(name = "uq_registrations_event_email", columnNames = { "event_id", "email" }),
 		@UniqueConstraint(name = "registrations_ticket_code_key", columnNames = "ticket_code")
 })
 public class Registration {
@@ -65,12 +64,31 @@ public class Registration {
 	private StaffUser checkedInBy;
 
 	public Registration(Event event, String fullName, String email, String mobile, String ticketCode) {
+		this(event, fullName, email, mobile, ticketCode, RegistrationStatus.CONFIRMED);
+	}
+
+	private Registration(
+			Event event,
+			String fullName,
+			String email,
+			String mobile,
+			String ticketCode,
+			RegistrationStatus status) {
 		this.event = event;
 		this.fullName = fullName;
 		this.email = email;
 		this.mobile = mobile;
 		this.ticketCode = ticketCode;
-		this.status = RegistrationStatus.CONFIRMED;
+		this.status = status;
+	}
+
+	public static Registration waitlisted(
+			Event event,
+			String fullName,
+			String email,
+			String mobile,
+			String ticketCode) {
+		return new Registration(event, fullName, email, mobile, ticketCode, RegistrationStatus.WAITLISTED);
 	}
 
 	protected Registration() {
@@ -114,5 +132,44 @@ public class Registration {
 
 	public StaffUser getCheckedInBy() {
 		return checkedInBy;
+	}
+
+	public void checkIn(Instant checkedInAt, StaffUser checkedInBy) {
+		if (status != RegistrationStatus.CONFIRMED) {
+			throw new IllegalStateException("Only confirmed registrations can be checked in.");
+		}
+		this.status = RegistrationStatus.CHECKED_IN;
+		this.checkedInAt = checkedInAt;
+		this.checkedInBy = checkedInBy;
+	}
+
+	public void cancel() {
+		if (status != RegistrationStatus.CONFIRMED && status != RegistrationStatus.WAITLISTED) {
+			throw new IllegalStateException("Only confirmed or waitlisted registrations can be cancelled.");
+		}
+		this.status = RegistrationStatus.CANCELLED;
+		this.checkedInAt = null;
+		this.checkedInBy = null;
+	}
+
+	public void promoteFromWaitlist() {
+		if (status != RegistrationStatus.WAITLISTED) {
+			throw new IllegalStateException("Only waitlisted registrations can be promoted.");
+		}
+		this.status = RegistrationStatus.CONFIRMED;
+	}
+
+	public void undoCheckIn() {
+		if (status != RegistrationStatus.CHECKED_IN) {
+			throw new IllegalStateException("Only checked-in registrations can be undone.");
+		}
+		this.status = RegistrationStatus.CONFIRMED;
+		this.checkedInAt = null;
+		this.checkedInBy = null;
+	}
+
+	public void updateContactIdentity(String fullName, String email) {
+		this.fullName = fullName;
+		this.email = email;
 	}
 }
