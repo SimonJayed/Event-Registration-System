@@ -6,6 +6,7 @@ import java.util.List;
 import com.cubetech.eventregistration.staff.dto.StaffEventRegistrationsResponse;
 import com.cubetech.eventregistration.staff.dto.StaffEventRequest;
 import com.cubetech.eventregistration.staff.dto.StaffEventResponse;
+import com.cubetech.eventregistration.staff.dto.StaffRegistrationResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -63,6 +64,18 @@ public class StaffEventController {
 			@PathVariable Long eventId,
 			@RequestParam(required = false) String search) {
 		return staffEventService.listRegistrations(eventId, search);
+	}
+
+	@PostMapping("/{eventId}/registrations/{registrationId}/cancel")
+	public StaffRegistrationResponse cancelRegistration(
+			@PathVariable Long eventId,
+			@PathVariable Long registrationId) {
+		return staffEventService.cancelRegistration(eventId, registrationId);
+	}
+
+	@PostMapping("/{eventId}/waitlist/promote")
+	public StaffRegistrationResponse promoteNextWaitlisted(@PathVariable Long eventId) {
+		return staffEventService.promoteNextWaitlisted(eventId);
 	}
 
 	@GetMapping("/{eventId}/registrations/export")

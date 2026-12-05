@@ -122,4 +122,24 @@ describe('API client', () => {
       '/api/staff/events/9/registrations/export?search=Alice',
     )
   })
+
+  it('sends CSRF token for staff registration cancellation and waitlist promotion', async () => {
+    const { api } = await import('./client')
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonResponse({ headerName: 'X-XSRF-TOKEN', token: 'csrf-m17' }))
+      .mockResolvedValueOnce(jsonResponse({ id: 12, status: 'CANCELLED' }, 200))
+      .mockResolvedValueOnce(jsonResponse({ id: 15, status: 'CONFIRMED' }, 200))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const cancelled = await api.staff.cancelRegistration(3, 12)
+    const promoted = await api.staff.promoteNextWaitlisted(3)
+
+    expect(cancelled.status).toBe('CANCELLED')
+    expect(promoted.status).toBe('CONFIRMED')
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/staff/events/3/registrations/12/cancel')
+    expect(fetchMock.mock.calls[2][0]).toBe('/api/staff/events/3/waitlist/promote')
+    expect(new Headers(fetchMock.mock.calls[1][1]?.headers).get('X-XSRF-TOKEN')).toBe('csrf-m17')
+    expect(new Headers(fetchMock.mock.calls[2][1]?.headers).get('X-XSRF-TOKEN')).toBe('csrf-m17')
+  })
 })

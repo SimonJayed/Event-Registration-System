@@ -23,6 +23,7 @@ export type RegistrationStatus =
 export interface Ticket {
   ticketCode: string
   status: RegistrationStatus
+  waitlistPosition?: number | null
   attendee: {
     fullName: string
     email: string
@@ -53,6 +54,10 @@ export interface StaffEvent {
   capacity: number
   registeredCount: number
   checkedInCount: number
+  confirmedCount: number
+  waitlistedCount: number
+  cancelledCount: number
+  noShowCount: number | null
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED'
 }
 
@@ -85,12 +90,18 @@ export interface StaffRegistrations {
   totals: {
     registered: number
     checkedIn: number
+    waitlisted: number
   }
   registrations: StaffRegistration[]
 }
 
 export interface CheckInResult {
-  result: 'CHECKED_IN' | 'ALREADY_CHECKED_IN' | 'INVALID_TICKET'
+  result:
+    | 'CHECKED_IN'
+    | 'ALREADY_CHECKED_IN'
+    | 'WAITLISTED'
+    | 'CANCELLED'
+    | 'INVALID_TICKET'
   attendeeName: string | null
   checkedInAt: string | null
   message: string | null

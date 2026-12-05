@@ -9,13 +9,12 @@ export function PublicLayout() {
     <div className="app-frame">
       <header className="site-header">
         <div className="page-width flex min-h-[76px] items-center justify-between gap-5">
-          <Link className="brand-lockup" to="/" aria-label="Event Desk home">
-            <span className="brand-mark" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
-            <span>Event Desk</span>
+          <Link className="brand-lockup" to="/" aria-label="avante home">
+            <img
+              alt="avante — Events move forward."
+              className="h-9 w-auto sm:h-10"
+              src="/assets/branding/avante-logo.svg"
+            />
           </Link>
           <nav className="flex items-center gap-2 sm:gap-6" aria-label="Main navigation">
             <NavLink className="header-events-link gap-1.5" to="/">
@@ -46,7 +45,7 @@ export function PublicLayout() {
       <Outlet />
       <footer className="site-footer">
         <div className="page-width flex flex-wrap items-center justify-between gap-3 py-6 text-sm text-muted">
-          <span>Event Desk</span>
+          <span>avante</span>
           <span>Event details and ticket records are managed by the event team.</span>
         </div>
       </footer>
@@ -78,12 +77,11 @@ export function StaffLayout() {
       <header className="site-header">
         <div className="page-width flex min-h-[76px] items-center justify-between gap-4">
           <Link className="brand-lockup" to="/staff" aria-label="Staff dashboard">
-            <span className="brand-mark" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
-            <span>Event Desk</span>
+            <img
+              alt="avante"
+              className="h-8 w-auto sm:h-9"
+              src="/assets/branding/avante-logo.svg"
+            />
             <span className="brand-divider" />
             <span className="text-sm font-medium text-muted">Staff</span>
           </Link>
@@ -122,7 +120,7 @@ export function StaffLayout() {
       <Outlet />
       <footer className="site-footer mt-auto">
         <div className="page-width py-6 text-sm text-muted">
-          Staff access is protected by your Event Desk session.
+          Staff access is protected by your avante session.
         </div>
       </footer>
     </div>

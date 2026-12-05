@@ -56,6 +56,12 @@ export function TicketPass({
   const [confirmingCancel, setConfirmingCancel] = useState(false)
   const meta = STATUS_META[ticket.status] ?? STATUS_META.CONFIRMED
   const showQr = ticket.status === 'CONFIRMED' || ticket.status === 'CHECKED_IN'
+  const waitlistPosition =
+    ticket.status === 'WAITLISTED' &&
+    typeof ticket.waitlistPosition === 'number' &&
+    ticket.waitlistPosition > 0
+      ? ticket.waitlistPosition
+      : null
   const canCancel =
     Boolean(onCancel) && (ticket.status === 'CONFIRMED' || ticket.status === 'WAITLISTED')
 
@@ -89,11 +95,19 @@ export function TicketPass({
     <article className="ticket-panel">
       <div className="ticket-panel-main">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <p className={`text-sm font-semibold ${meta.headingClass}`}>{meta.heading}</p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-ink">
-              {ticket.event.title}
-            </h2>
+          <div className="flex items-start gap-3">
+            <img
+              alt=""
+              aria-hidden="true"
+              className="mt-0.5 h-9 w-auto shrink-0"
+              src="/assets/branding/avante-ticket.svg"
+            />
+            <div>
+              <p className={`text-sm font-semibold ${meta.headingClass}`}>{meta.heading}</p>
+              <h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink">
+                {ticket.event.title}
+              </h2>
+            </div>
           </div>
           <span className={`status-pill ${meta.pillClass}`}>{meta.pillLabel}</span>
         </div>
@@ -128,6 +142,11 @@ export function TicketPass({
           </div>
           <Icon name="ticket" className="text-blue" />
         </div>
+        {waitlistPosition !== null && (
+          <p className="mt-4 text-sm font-semibold text-amber" role="status">
+            You are #{waitlistPosition} on the waitlist.
+          </p>
+        )}
         <p className="mt-5 max-w-xl text-sm leading-6 text-muted">{meta.note}</p>
 
         {canCancel && (

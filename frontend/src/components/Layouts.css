@@ -584,9 +584,9 @@
   align-items: center;
   justify-content: center;
   gap: 0.9rem;
-  border-left: 1px dashed #9aafc3;
+  border-left: 1px dashed #172f5240;
   padding: 1.5rem;
-  background: #f7f9fb;
+  background: #f4f8ff;
 }
 
 .ticket-qr-frame {

@@ -1,5 +1,6 @@
 package com.cubetech.eventregistration.registration;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -33,9 +34,21 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
 			Long eventId,
 			RegistrationStatus status);
 
+	@Query("select count(r) from Registration r "
+			+ "where r.event.id = :eventId "
+			+ "and r.status = com.cubetech.eventregistration.registration.RegistrationStatus.WAITLISTED "
+			+ "and (r.registeredAt < :registeredAt "
+			+ "or (r.registeredAt = :registeredAt and r.id < :registrationId))")
+	long countWaitlistedAhead(
+			@Param("eventId") Long eventId,
+			@Param("registeredAt") Instant registeredAt,
+			@Param("registrationId") Long registrationId);
+
 	boolean existsByTicketCode(String ticketCode);
 
 	Optional<Registration> findByTicketCode(String ticketCode);
+
+	Optional<Registration> findByIdAndEvent_Id(Long id, Long eventId);
 
 	@Query("select registration.event.id from Registration registration where registration.ticketCode = :ticketCode")
 	Optional<Long> findEventIdByTicketCode(@Param("ticketCode") String ticketCode);
@@ -46,4 +59,19 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
 	Optional<Registration> findByEventIdAndTicketCodeForUpdate(
 			@Param("eventId") Long eventId,
 			@Param("ticketCode") String ticketCode);
+	@Query("select r.event.id as eventId, r.status as status, count(r) as total "
+			+ "from Registration r group by r.event.id, r.status")
+	List<EventStatusCount> countAllGroupedByEventAndStatus();
+
+	@Query("select r.event.id as eventId, r.status as status, count(r) as total "
+			+ "from Registration r where r.event.id = :eventId group by r.event.id, r.status")
+	List<EventStatusCount> countGroupedByStatusForEvent(@Param("eventId") Long eventId);
+
+	interface EventStatusCount {
+		Long getEventId();
+
+		RegistrationStatus getStatus();
+
+		long getTotal();
+	}
 }

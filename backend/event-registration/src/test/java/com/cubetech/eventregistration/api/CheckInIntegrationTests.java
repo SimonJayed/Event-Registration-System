@@ -174,6 +174,38 @@ class CheckInIntegrationTests {
 	}
 
 	@Test
+	void waitlistedAndCancelledTicketsReturnStatusSpecificRejectionWithoutExposingAttendee() throws Exception {
+		Event event = createEvent(LocalDate.now(MANILA));
+		Registration waitlisted = registrationRepository.saveAndFlush(Registration.waitlisted(
+				event,
+				"Waitlist Person",
+				"waitlist." + UUID.randomUUID() + "@example.test",
+				"09171234567",
+				"WAIT-" + UUID.randomUUID()));
+		registrationIds.add(waitlisted.getId());
+
+		Registration cancelled = createRegistration(event, "CANC-" + UUID.randomUUID());
+		cancelled.cancel();
+		registrationRepository.saveAndFlush(cancelled);
+
+		MockHttpSession session = loginStaff();
+		postCheckIn(session, event.getId(), waitlisted.getTicketCode())
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result").value("WAITLISTED"))
+				.andExpect(jsonPath("$.message").value("On waitlist \u2014 not confirmed"))
+				.andExpect(jsonPath("$.attendeeName").doesNotExist());
+
+		postCheckIn(session, event.getId(), cancelled.getTicketCode())
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.result").value("CANCELLED"))
+				.andExpect(jsonPath("$.message").value("Cancelled"))
+				.andExpect(jsonPath("$.attendeeName").doesNotExist());
+
+		assertEquals(RegistrationStatus.WAITLISTED, registrationRepository.findById(waitlisted.getId()).orElseThrow().getStatus());
+		assertEquals(RegistrationStatus.CANCELLED, registrationRepository.findById(cancelled.getId()).orElseThrow().getStatus());
+	}
+
+	@Test
 	void rejectsCheckInForEventOutsideItsManilaCalendarDate() throws Exception {
 		Event event = createEvent(LocalDate.now(MANILA).minusDays(1));
 		Registration registration = createRegistration(event, "PAST-" + UUID.randomUUID());

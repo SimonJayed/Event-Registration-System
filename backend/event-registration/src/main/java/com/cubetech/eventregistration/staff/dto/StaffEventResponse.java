@@ -14,5 +14,9 @@ public record StaffEventResponse(
 		Integer capacity,
 		long registeredCount,
 		long checkedInCount,
+		long confirmedCount,
+		long waitlistedCount,
+		long cancelledCount,
+		Long noShowCount,
 		EventStatus status) {
 }

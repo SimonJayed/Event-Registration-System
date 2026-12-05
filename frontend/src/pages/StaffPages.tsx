@@ -17,6 +17,7 @@ import { formatDateTime, isEventDay } from '../components/DateTime'
 import { Icon } from '../components/Icons'
 import { QrScanner } from '../components/QrScanner'
 import { StaffEventForm } from '../components/StaffEventForm'
+import { StaffEventMetrics } from '../components/StaffEventMetrics'
 import { EmptyState, ErrorState, LoadingState, Notice } from '../components/States'
 
 function messageFrom(error: unknown, fallback: string) {
@@ -211,6 +212,7 @@ export function StaffDashboardPage() {
                       ? 'Closed'
                       : 'Draft'}
                 </span>
+                <StaffEventMetrics event={event} />
               </div>
               <p className="staff-event-date">{formatDateTime(event.startsAt)}</p>
               <p className="staff-event-count">
@@ -409,19 +411,8 @@ export function StaffEventLayout() {
             {event.venue}
           </span>
         </div>
-        <div className="mt-5 flex flex-wrap gap-x-8 gap-y-3 text-sm">
-          <p>
-            <span className="text-muted">Registered</span>
-            <strong className="ml-2 text-ink">
-              {event.registeredCount} / {event.capacity}
-            </strong>
-          </p>
-          <p>
-            <span className="text-muted">Checked in</span>
-            <strong className="ml-2 text-ink">
-              {event.checkedInCount} / {event.registeredCount}
-            </strong>
-          </p>
+        <div className="mt-4">
+          <StaffEventMetrics event={event} />
         </div>
       </div>
 
@@ -465,7 +456,7 @@ export function CheckInPage() {
         const response = await api.staff.checkIn(event.id, code)
         setResult(response)
         setTicketCode('')
-        if (response.result !== 'INVALID_TICKET') {
+        if (response.result === 'CHECKED_IN' || response.result === 'ALREADY_CHECKED_IN') {
           setRefreshError(!(await refresh()))
         }
         window.setTimeout(() => inputRef.current?.focus(), 0)
@@ -550,6 +541,16 @@ export function CheckInPage() {
                 )}
               </Notice>
             )}
+            {result.result === 'WAITLISTED' && (
+              <Notice tone="error">
+                {result.message ?? 'On waitlist — not confirmed'}
+              </Notice>
+            )}
+            {result.result === 'CANCELLED' && (
+              <Notice tone="error">
+                {result.message ?? 'Cancelled'}
+              </Notice>
+            )}
             {result.result === 'INVALID_TICKET' && (
               <Notice tone="error">
                 This ticket is not valid for this event.
@@ -606,23 +607,68 @@ export function AttendeesPage() {
   const [error, setError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [confirmUndoCode, setConfirmUndoCode] = useState<string | null>(null)
-  const [undoBusyCode, setUndoBusyCode] = useState<string | null>(null)
-  const [undoError, setUndoError] = useState<string | null>(null)
+  const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null)
+  const [confirmPromote, setConfirmPromote] = useState(false)
+  const [busyAction, setBusyAction] = useState(false)
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
 
   async function handleUndoCheckIn(ticketCode: string) {
-    setUndoBusyCode(ticketCode)
-    setUndoError(null)
+    setBusyAction(true)
+    setActionError(null)
+    setActionSuccess(null)
     try {
-      await api.staff.undoCheckIn(event.id, ticketCode)
+      const updated = await api.staff.undoCheckIn(event.id, ticketCode)
       setConfirmUndoCode(null)
+      setActionSuccess(`Undid check-in for ${updated.fullName}.`)
       setReloadKey((key) => key + 1)
       await refresh()
     } catch (cause) {
-      setUndoError(messageFrom(cause, 'Check-in could not be undone.'))
+      setActionError(messageFrom(cause, 'Check-in could not be undone.'))
     } finally {
-      setUndoBusyCode(null)
+      setBusyAction(false)
     }
   }
+
+  async function handleCancelRegistration(registrationId: number) {
+    setBusyAction(true)
+    setActionError(null)
+    setActionSuccess(null)
+    try {
+      const cancelled = await api.staff.cancelRegistration(event.id, registrationId)
+      setConfirmCancelId(null)
+      setActionSuccess(`Cancelled registration for ${cancelled.fullName}.`)
+      setReloadKey((key) => key + 1)
+      await refresh()
+    } catch (cause) {
+      setActionError(messageFrom(cause, 'Registration could not be cancelled.'))
+    } finally {
+      setBusyAction(false)
+    }
+  }
+
+  async function handlePromoteNext() {
+    setBusyAction(true)
+    setActionError(null)
+    setActionSuccess(null)
+    try {
+      const promoted = await api.staff.promoteNextWaitlisted(event.id)
+      setConfirmPromote(false)
+      setActionSuccess(`Promoted ${promoted.fullName} from the waitlist to confirmed.`)
+      setReloadKey((key) => key + 1)
+      await refresh()
+    } catch (cause) {
+      setActionError(messageFrom(cause, 'Waitlisted attendee could not be promoted.'))
+    } finally {
+      setBusyAction(false)
+    }
+  }
+
+  const canPromote =
+    Boolean(data) &&
+    data !== null &&
+    data.totals.waitlisted > 0 &&
+    data.totals.registered < event.capacity
 
   useEffect(() => {
     let active = true
@@ -675,12 +721,47 @@ export function AttendeesPage() {
             <Icon name="download" size={16} />
             Export CSV
           </a>
+          {!confirmPromote ? (
+            <button
+              className="button-secondary min-h-10 shrink-0"
+              disabled={!canPromote || busyAction}
+              onClick={() => setConfirmPromote(true)}
+              type="button"
+            >
+              <Icon name="user" size={16} />
+              Promote next attendee
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                className="button-primary min-h-10 shrink-0"
+                disabled={!canPromote || busyAction}
+                onClick={() => void handlePromoteNext()}
+                type="button"
+              >
+                {busyAction ? 'Promoting' : 'Confirm promote'}
+              </button>
+              <button
+                className="text-link text-sm"
+                disabled={busyAction}
+                onClick={() => setConfirmPromote(false)}
+                type="button"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {undoError && (
+      {actionSuccess && (
         <div className="mt-5">
-          <Notice tone="error">{undoError}</Notice>
+          <Notice tone="success">{actionSuccess}</Notice>
+        </div>
+      )}
+      {actionError && (
+        <div className="mt-5">
+          <Notice tone="error">{actionError}</Notice>
         </div>
       )}
 
@@ -695,6 +776,11 @@ export function AttendeesPage() {
             <Icon name="check" className="text-green" size={16} />
             <span>Checked in</span>
             <strong>{data.totals.checkedIn} / {data.totals.registered}</strong>
+          </p>
+          <p className="items-center">
+            <Icon name="clock" className="text-amber" size={16} />
+            <span>Waitlisted</span>
+            <strong>{data.totals.waitlisted}</strong>
           </p>
         </div>
       )}
@@ -773,15 +859,15 @@ export function AttendeesPage() {
                         <div className="mt-2 flex flex-wrap items-center gap-2">
                           <button
                             className="button-secondary min-h-8 border-red px-2.5 py-1 text-xs text-red"
-                            disabled={undoBusyCode === registration.ticketCode}
+                            disabled={busyAction}
                             onClick={() => void handleUndoCheckIn(registration.ticketCode)}
                             type="button"
                           >
-                            {undoBusyCode === registration.ticketCode ? 'Undoing' : 'Confirm undo'}
+                            {busyAction ? 'Undoing' : 'Confirm undo'}
                           </button>
                           <button
                             className="text-link text-xs"
-                            disabled={undoBusyCode === registration.ticketCode}
+                            disabled={busyAction}
                             onClick={() => setConfirmUndoCode(null)}
                             type="button"
                           >
@@ -791,12 +877,50 @@ export function AttendeesPage() {
                       ) : (
                         <button
                           className="text-link mt-2 inline-flex items-center gap-1 text-xs"
-                          disabled={undoBusyCode !== null}
-                          onClick={() => setConfirmUndoCode(registration.ticketCode)}
+                          disabled={busyAction}
+                          onClick={() => {
+                            setConfirmCancelId(null)
+                            setConfirmUndoCode(registration.ticketCode)
+                          }}
                           type="button"
                         >
                           <Icon name="undo" size={13} />
                           Undo check-in
+                        </button>
+                      ))}
+                    {(registration.status === 'CONFIRMED' ||
+                      registration.status === 'WAITLISTED') &&
+                      (confirmCancelId === registration.id ? (
+                        <div className="mt-2 flex flex-wrap items-center gap-2">
+                          <button
+                            className="button-secondary min-h-8 border-red px-2.5 py-1 text-xs text-red"
+                            disabled={busyAction}
+                            onClick={() => void handleCancelRegistration(registration.id)}
+                            type="button"
+                          >
+                            {busyAction ? 'Cancelling' : 'Confirm cancel'}
+                          </button>
+                          <button
+                            className="text-link text-xs"
+                            disabled={busyAction}
+                            onClick={() => setConfirmCancelId(null)}
+                            type="button"
+                          >
+                            Keep
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          className="text-link mt-2 inline-flex items-center gap-1 text-xs text-red"
+                          disabled={busyAction}
+                          onClick={() => {
+                            setConfirmUndoCode(null)
+                            setConfirmCancelId(registration.id)
+                          }}
+                          type="button"
+                        >
+                          <Icon name="close" size={13} />
+                          Cancel
                         </button>
                       ))}
                   </td>

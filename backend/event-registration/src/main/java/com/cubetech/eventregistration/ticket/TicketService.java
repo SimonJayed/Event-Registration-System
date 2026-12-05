@@ -27,7 +27,15 @@ public class TicketService {
 
 	@Transactional(readOnly = true)
 	public TicketResponse lookup(TicketLookupRequest request) {
-		return TicketResponse.from(findVerifiedRegistration(request));
+		Registration registration = findVerifiedRegistration(request);
+		if (registration.getStatus() == RegistrationStatus.WAITLISTED) {
+			int position = Math.toIntExact(registrationRepository.countWaitlistedAhead(
+					registration.getEvent().getId(),
+					registration.getRegisteredAt(),
+					registration.getId())) + 1;
+			return TicketResponse.from(registration, position);
+		}
+		return TicketResponse.from(registration);
 	}
 
 	@Transactional

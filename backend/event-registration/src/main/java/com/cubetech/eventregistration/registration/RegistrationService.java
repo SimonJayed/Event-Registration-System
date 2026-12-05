@@ -67,7 +67,15 @@ public class RegistrationService {
 		Registration registration = eventFull
 				? Registration.waitlisted(event, fullName, email, request.mobile(), ticketCode)
 				: new Registration(event, fullName, email, request.mobile(), ticketCode);
-		return TicketResponse.from(registrationRepository.save(registration));
+		Registration saved = registrationRepository.saveAndFlush(registration);
+		if (saved.getStatus() == RegistrationStatus.WAITLISTED) {
+			int position = Math.toIntExact(registrationRepository.countWaitlistedAhead(
+					eventId,
+					saved.getRegisteredAt(),
+					saved.getId())) + 1;
+			return TicketResponse.from(saved, position);
+		}
+		return TicketResponse.from(saved);
 	}
 
 	private String generateUniqueTicketCode() {

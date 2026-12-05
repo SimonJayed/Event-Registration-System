@@ -236,6 +236,15 @@ export const api = {
         method: 'POST',
         body: { ticketCode },
       }),
+    cancelRegistration: (eventId: number, registrationId: number) =>
+      request<StaffRegistration>(
+        `/staff/events/${eventId}/registrations/${registrationId}/cancel`,
+        { method: 'POST' },
+      ),
+    promoteNextWaitlisted: (eventId: number) =>
+      request<StaffRegistration>(`/staff/events/${eventId}/waitlist/promote`, {
+        method: 'POST',
+      }),
   },
 }
 

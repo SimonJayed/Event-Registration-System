@@ -847,9 +847,11 @@ export function StaffLoginPage() {
   return (
     <main className="page-width flex flex-1 items-start justify-center py-12 sm:py-16">
       <section className="login-panel w-full max-w-md">
-        <div className="ticket-heading-mark" aria-hidden="true">
-          <Icon name="lock" />
-        </div>
+        <img
+          alt="avante — Events move forward."
+          className="h-11 w-auto"
+          src="/assets/branding/avante-logo.svg"
+        />
         <h1 className="mt-5 text-3xl font-semibold tracking-tight text-ink">
           Staff sign in
         </h1>

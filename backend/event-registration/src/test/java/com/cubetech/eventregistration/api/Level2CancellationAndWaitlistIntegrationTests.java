@@ -30,6 +30,8 @@ import com.cubetech.eventregistration.staff.StaffUser;
 import com.cubetech.eventregistration.staff.StaffUserRepository;
 import com.cubetech.eventregistration.ticket.TicketService;
 import com.cubetech.eventregistration.ticket.dto.TicketLookupRequest;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +75,9 @@ class Level2CancellationAndWaitlistIntegrationTests {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@PersistenceContext
+	private EntityManager entityManager;
 
 	@Test
 	void cancelsConfirmedRegistrationWhenNoOneIsWaitlistedAndAllowsReRegistration() throws Exception {
@@ -203,6 +208,124 @@ class Level2CancellationAndWaitlistIntegrationTests {
 		assertEquals(
 				RegistrationStatus.CANCELLED,
 				registrationRepository.findByTicketCode(secondWaiterCode).orElseThrow().getStatus());
+	}
+
+	@Test
+	void waitlistPositionReflectsFifoOrderingExclusionsAndRecalculation() throws Exception {
+		Event event = createEvent(EventStatus.PUBLISHED, 1);
+		String confirmedCode = registerAndReturnTicketCode(event.getId(), "pos.confirmed@example.test", "09171234560");
+
+		// First and second waitlist joiners get positions 1 and 2.
+		mockMvc.perform(postWithCsrf("/api/events/{eventId}/waitlist", event.getId())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"fullName", "Waiter One",
+								"email", "pos.w1@example.test",
+								"mobile", "09171234561"))))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.status").value("WAITLISTED"))
+				.andExpect(jsonPath("$.waitlistPosition").value(1));
+
+		MvcResult w2Result = mockMvc.perform(postWithCsrf("/api/events/{eventId}/waitlist", event.getId())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"fullName", "Waiter Two",
+								"email", "pos.w2@example.test",
+								"mobile", "09171234562"))))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.status").value("WAITLISTED"))
+				.andExpect(jsonPath("$.waitlistPosition").value(2))
+				.andReturn();
+		String w2Code = objectMapper.readTree(w2Result.getResponse().getContentAsString()).get("ticketCode").asString();
+
+		MvcResult w3Result = mockMvc.perform(postWithCsrf("/api/events/{eventId}/waitlist", event.getId())
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"fullName", "Waiter Three",
+								"email", "pos.w3@example.test",
+								"mobile", "09171234563"))))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.waitlistPosition").value(3))
+				.andReturn();
+		String w3Code = objectMapper.readTree(w3Result.getResponse().getContentAsString()).get("ticketCode").asString();
+
+		String w1Code = registrationRepository.findFirstByEvent_IdAndStatusOrderByRegisteredAtAscIdAsc(
+				event.getId(), RegistrationStatus.WAITLISTED).orElseThrow().getTicketCode();
+
+		// Force identical timestamps on w1, w2, w3 to verify id tie-breaking.
+		Timestamp shared = Timestamp.from(Instant.now().truncatedTo(ChronoUnit.MICROS));
+		jdbcTemplate.update(
+				"UPDATE registrations SET registered_at = ? WHERE ticket_code IN (?, ?, ?)",
+				shared, w1Code, w2Code, w3Code);
+		entityManager.clear();
+
+		// Lookup returns position for WAITLISTED and null for CONFIRMED.
+		mockMvc.perform(postWithCsrf("/api/tickets/lookup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", w2Code,
+								"email", "pos.w2@example.test"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.waitlistPosition").value(2));
+
+		mockMvc.perform(postWithCsrf("/api/tickets/lookup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", confirmedCode,
+								"email", "pos.confirmed@example.test"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.waitlistPosition").doesNotExist());
+
+		// Cancelling w1 shifts w2 -> #1 and w3 -> #2; cancelled w1 has null position.
+		mockMvc.perform(postWithCsrf("/api/tickets/cancel")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", w1Code,
+								"email", "pos.w1@example.test"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("CANCELLED"))
+				.andExpect(jsonPath("$.waitlistPosition").doesNotExist());
+
+		mockMvc.perform(postWithCsrf("/api/tickets/lookup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", w2Code,
+								"email", "pos.w2@example.test"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.waitlistPosition").value(1));
+
+		mockMvc.perform(postWithCsrf("/api/tickets/lookup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", w3Code,
+								"email", "pos.w3@example.test"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.waitlistPosition").value(2));
+
+		// Cancelling the confirmed ticket promotes w2 (now #1) to CONFIRMED and shifts w3 -> #1.
+		mockMvc.perform(postWithCsrf("/api/tickets/cancel")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", confirmedCode,
+								"email", "pos.confirmed@example.test"))))
+				.andExpect(status().isOk());
+
+		mockMvc.perform(postWithCsrf("/api/tickets/lookup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", w2Code,
+								"email", "pos.w2@example.test"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("CONFIRMED"))
+				.andExpect(jsonPath("$.waitlistPosition").doesNotExist());
+
+		mockMvc.perform(postWithCsrf("/api/tickets/lookup")
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"ticketCode", w3Code,
+								"email", "pos.w3@example.test"))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.waitlistPosition").value(1));
 	}
 
 	@Test

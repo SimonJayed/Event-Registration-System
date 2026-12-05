@@ -52,6 +52,20 @@ public class CheckInService {
 					ApiTime.inManila(registration.getCheckedInAt()),
 					null);
 		}
+		if (registration.getStatus() == RegistrationStatus.WAITLISTED) {
+			return new CheckInResponse(
+					CheckInResult.WAITLISTED,
+					null,
+					null,
+					"On waitlist \u2014 not confirmed");
+		}
+		if (registration.getStatus() == RegistrationStatus.CANCELLED) {
+			return new CheckInResponse(
+					CheckInResult.CANCELLED,
+					null,
+					null,
+					"Cancelled");
+		}
 		if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
 			return invalidTicket();
 		}

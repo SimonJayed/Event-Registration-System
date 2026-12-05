@@ -87,8 +87,8 @@ public class DemoDataSeeder implements ApplicationRunner {
 				CEBU_MEETUP_TITLE,
 				"Community meetup for software developers in Cebu.",
 				CEBU_MEETUP_VENUE,
-				at(2026, 12, 5, 9, 0),
-				at(2026, 12, 5, 17, 0),
+				at(2026, 12, 5, 18, 0),
+				at(2026, 12, 6, 18, 0),
 				CEBU_MEETUP_CAPACITY,
 				CEBU_MEETUP_DEMO_REGISTRATIONS);
 		seedEventIfAbsent(
