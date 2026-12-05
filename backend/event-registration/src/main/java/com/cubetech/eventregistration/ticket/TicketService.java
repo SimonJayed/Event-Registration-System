@@ -5,11 +5,14 @@ import java.util.Locale;
 import com.cubetech.eventregistration.common.error.ApiException;
 import com.cubetech.eventregistration.event.Event;
 import com.cubetech.eventregistration.event.EventRepository;
+import com.cubetech.eventregistration.notification.NotificationType;
+import com.cubetech.eventregistration.notification.RegistrationNotificationEvent;
 import com.cubetech.eventregistration.registration.Registration;
 import com.cubetech.eventregistration.registration.RegistrationRepository;
 import com.cubetech.eventregistration.registration.RegistrationStatus;
 import com.cubetech.eventregistration.ticket.dto.TicketLookupRequest;
 import com.cubetech.eventregistration.ticket.dto.TicketResponse;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,10 +22,15 @@ public class TicketService {
 
 	private final EventRepository eventRepository;
 	private final RegistrationRepository registrationRepository;
+	private final ApplicationEventPublisher eventPublisher;
 
-	public TicketService(EventRepository eventRepository, RegistrationRepository registrationRepository) {
+	public TicketService(
+			EventRepository eventRepository,
+			RegistrationRepository registrationRepository,
+			ApplicationEventPublisher eventPublisher) {
 		this.eventRepository = eventRepository;
 		this.registrationRepository = registrationRepository;
+		this.eventPublisher = eventPublisher;
 	}
 
 	@Transactional(readOnly = true)
@@ -62,6 +70,8 @@ public class TicketService {
 		boolean freesCapacitySlot = registration.getStatus() == RegistrationStatus.CONFIRMED;
 		registration.cancel();
 		registrationRepository.saveAndFlush(registration);
+		eventPublisher.publishEvent(
+				RegistrationNotificationEvent.of(registration, NotificationType.ATTENDEE_CANCELLED, null));
 
 		if (freesCapacitySlot) {
 			long activeCapacityCount = registrationRepository.countByEvent_IdAndStatusIn(
@@ -72,7 +82,11 @@ public class TicketService {
 						.findFirstByEvent_IdAndStatusOrderByRegisteredAtAscIdAsc(
 								event.getId(),
 								RegistrationStatus.WAITLISTED)
-						.ifPresent(Registration::promoteFromWaitlist);
+						.ifPresent(waitlisted -> {
+							waitlisted.promoteFromWaitlist();
+							eventPublisher.publishEvent(
+									RegistrationNotificationEvent.of(waitlisted, NotificationType.PROMOTED, null));
+						});
 			}
 		}
 

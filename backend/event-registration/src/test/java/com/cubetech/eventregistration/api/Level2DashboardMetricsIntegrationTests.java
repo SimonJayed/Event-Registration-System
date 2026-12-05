@@ -65,13 +65,13 @@ class Level2DashboardMetricsIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m18.metrics", roles = "STAFF")
+	@WithMockUser(username = "m18.metrics", roles = "ORGANIZER")
 	void computesAllSixMetricsSeparatelyAndUpdatesAcrossLifecycleTransitions() throws Exception {
 		StaffUser staff = staffUserRepository.saveAndFlush(new StaffUser(
 				"M18 Staff",
 				"m18.metrics",
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 
 		// Future event -> noShowCount must be null before start.
 		Event futureEvent = eventRepository.saveAndFlush(new Event(

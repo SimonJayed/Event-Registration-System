@@ -140,4 +140,11 @@ public class Event {
 		}
 		this.status = EventStatus.CLOSED;
 	}
+
+	public void reopen() {
+		if (status != EventStatus.CLOSED) {
+			throw new IllegalStateException("Only closed events can be reopened.");
+		}
+		this.status = EventStatus.PUBLISHED;
+	}
 }

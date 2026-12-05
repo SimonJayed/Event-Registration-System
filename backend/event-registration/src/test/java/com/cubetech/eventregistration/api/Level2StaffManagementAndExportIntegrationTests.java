@@ -73,8 +73,13 @@ class Level2StaffManagementAndExportIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m11.staff", roles = "STAFF")
+	@WithMockUser(username = "m11.staff", roles = "ORGANIZER")
 	void staffCanCreateDraftEditPublishAndCloseEventWithoutDeletingRegistrations() throws Exception {
+		staffUserRepository.saveAndFlush(new StaffUser(
+				"M11 Staff",
+				"m11.staff",
+				new BCryptPasswordEncoder().encode("test-password"),
+				"ORGANIZER"));
 		MvcResult createResult = mockMvc.perform(withCsrf(post("/api/staff/events"))
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(objectMapper.writeValueAsString(validEventPayload("Draft Summit 2026", 25))))
@@ -170,14 +175,14 @@ class Level2StaffManagementAndExportIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m11.cap", roles = "STAFF")
+	@WithMockUser(username = "m11.cap", roles = "ORGANIZER")
 	void rejectsCapacityReductionBelowConfirmedAndCheckedInRegistrations() throws Exception {
 		Event event = createEvent(EventStatus.PUBLISHED, 5);
 		StaffUser staff = staffUserRepository.saveAndFlush(new StaffUser(
 				"M11 Cap Staff",
-				"m11.cap." + UUID.randomUUID(),
+				"m11.cap",
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 		registrationRepository.saveAndFlush(new Registration(
 				event, "One", "one@example.test", "09171234567", "CAP-1-" + UUID.randomUUID()));
 		Registration two = registrationRepository.saveAndFlush(new Registration(
@@ -193,14 +198,14 @@ class Level2StaffManagementAndExportIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m12.staff", roles = "STAFF")
+	@WithMockUser(username = "m12.staff", roles = "ORGANIZER")
 	void undoesValidCheckInAndRejectsUndoForNonCheckedInRegistration() throws Exception {
 		Event event = createEvent(EventStatus.PUBLISHED, 5);
 		StaffUser staff = staffUserRepository.saveAndFlush(new StaffUser(
 				"M12 Staff",
-				"m12.staff." + UUID.randomUUID(),
+				"m12.staff",
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 		Registration registration = registrationRepository.saveAndFlush(new Registration(
 				event,
 				"Undo Target",
@@ -231,7 +236,7 @@ class Level2StaffManagementAndExportIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m12.csv", roles = "STAFF")
+	@WithMockUser(username = "m12.csv", roles = "ORGANIZER")
 	void exportsCsvWithEscapingAndFormulaInjectionProtection() throws Exception {
 		Event event = createEvent(EventStatus.PUBLISHED, 10);
 		registrationRepository.saveAndFlush(new Registration(

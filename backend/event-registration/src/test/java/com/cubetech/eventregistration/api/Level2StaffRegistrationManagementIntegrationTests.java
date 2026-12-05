@@ -75,7 +75,7 @@ class Level2StaffRegistrationManagementIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m17.csrf", roles = "STAFF")
+	@WithMockUser(username = "m17.csrf", roles = "ORGANIZER")
 	void rejectsStaffCancellationAndPromotionWithoutValidCsrf() throws Exception {
 		Event event = createPublishedEvent(2);
 		Registration confirmed = createConfirmed(event, "nocsrf@example.test");
@@ -89,15 +89,15 @@ class Level2StaffRegistrationManagementIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m17.cancel", roles = "STAFF")
+	@WithMockUser(username = "m17.cancel", roles = "ORGANIZER")
 	void staffCanCancelConfirmedAndWaitlistedButNotCheckedInCancelledOrWrongEvent() throws Exception {
 		Event event = createPublishedEvent(2);
 		Event otherEvent = createPublishedEvent(2);
 		StaffUser staff = staffUserRepository.saveAndFlush(new StaffUser(
 				"M17 Staff",
-				"m17.staff." + UUID.randomUUID(),
+				"m17.cancel",
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 
 		Registration confirmed = createConfirmed(event, "m17.conf@example.test");
 		Registration waitlisted = createWaitlisted(event, "m17.wait@example.test");
@@ -145,8 +145,13 @@ class Level2StaffRegistrationManagementIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m17.promote", roles = "STAFF")
+	@WithMockUser(username = "m17.promote", roles = "ORGANIZER")
 	void manualPromotionRespectsFifoIdTieBreakingCapacityAndEmptyWaitlist() throws Exception {
+		staffUserRepository.saveAndFlush(new StaffUser(
+				"M17 Promote Staff",
+				"m17.promote",
+				new BCryptPasswordEncoder().encode("test-password"),
+				"ORGANIZER"));
 		Event event = createPublishedEvent(1);
 		Registration confirmed = createConfirmed(event, "m17.full@example.test");
 		Registration waiterOne = createWaitlisted(event, "m17.w1@example.test");

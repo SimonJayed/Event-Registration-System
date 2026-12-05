@@ -4,11 +4,15 @@ import java.security.SecureRandom;
 import java.util.Locale;
 
 import com.cubetech.eventregistration.common.error.ApiException;
+import com.cubetech.eventregistration.common.time.ApiTime;
 import com.cubetech.eventregistration.event.Event;
 import com.cubetech.eventregistration.event.EventRepository;
 import com.cubetech.eventregistration.event.EventStatus;
+import com.cubetech.eventregistration.notification.NotificationType;
+import com.cubetech.eventregistration.notification.RegistrationNotificationEvent;
 import com.cubetech.eventregistration.registration.dto.RegistrationRequest;
 import com.cubetech.eventregistration.ticket.dto.TicketResponse;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,11 +26,16 @@ public class RegistrationService {
 
 	private final EventRepository eventRepository;
 	private final RegistrationRepository registrationRepository;
+	private final ApplicationEventPublisher eventPublisher;
 	private final SecureRandom secureRandom = new SecureRandom();
 
-	public RegistrationService(EventRepository eventRepository, RegistrationRepository registrationRepository) {
+	public RegistrationService(
+			EventRepository eventRepository,
+			RegistrationRepository registrationRepository,
+			ApplicationEventPublisher eventPublisher) {
 		this.eventRepository = eventRepository;
 		this.registrationRepository = registrationRepository;
+		this.eventPublisher = eventPublisher;
 	}
 
 	@Transactional
@@ -42,6 +51,13 @@ public class RegistrationService {
 	private TicketResponse createRegistration(Long eventId, RegistrationRequest request, boolean allowWaitlist) {
 		Event event = eventRepository.findByIdAndStatusForUpdate(eventId, EventStatus.PUBLISHED)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+
+		if (ApiTime.hasStartedInManila(event.getStartsAt())) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"EVENT_ALREADY_STARTED",
+					"Registration is closed because this event has already started.");
+		}
 
 		String email = request.email().strip().toLowerCase(Locale.ROOT);
 		if (registrationRepository.existsByEvent_IdAndEmailAndStatusIn(
@@ -73,8 +89,12 @@ public class RegistrationService {
 					eventId,
 					saved.getRegisteredAt(),
 					saved.getId())) + 1;
+			eventPublisher.publishEvent(
+					RegistrationNotificationEvent.of(saved, NotificationType.WAITLISTED, position));
 			return TicketResponse.from(saved, position);
 		}
+		eventPublisher.publishEvent(
+				RegistrationNotificationEvent.of(saved, NotificationType.CONFIRMED, null));
 		return TicketResponse.from(saved);
 	}
 

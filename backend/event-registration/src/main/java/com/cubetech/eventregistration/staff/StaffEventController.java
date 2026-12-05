@@ -3,6 +3,10 @@ package com.cubetech.eventregistration.staff;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import com.cubetech.eventregistration.common.dto.PageResponse;
+import com.cubetech.eventregistration.event.EventStatus;
+import com.cubetech.eventregistration.registration.RegistrationStatus;
+import com.cubetech.eventregistration.staff.dto.StaffEventRegistrationsPageResponse;
 import com.cubetech.eventregistration.staff.dto.StaffEventRegistrationsResponse;
 import com.cubetech.eventregistration.staff.dto.StaffEventRequest;
 import com.cubetech.eventregistration.staff.dto.StaffEventResponse;
@@ -32,9 +36,18 @@ public class StaffEventController {
 		this.staffEventService = staffEventService;
 	}
 
-	@GetMapping
+	@GetMapping(params = "!page")
 	public List<StaffEventResponse> listEvents() {
 		return staffEventService.listEvents();
+	}
+
+	@GetMapping(params = "page")
+	public PageResponse<StaffEventResponse> listEventsPaged(
+			@RequestParam int page,
+			@RequestParam(defaultValue = "10") int size,
+			@RequestParam(required = false) String search,
+			@RequestParam(required = false) EventStatus status) {
+		return staffEventService.listEventsPaged(page, size, search, status);
 	}
 
 	@PostMapping
@@ -59,11 +72,26 @@ public class StaffEventController {
 		return staffEventService.closeEvent(eventId);
 	}
 
-	@GetMapping("/{eventId}/registrations")
+	@PostMapping("/{eventId}/reopen")
+	public StaffEventResponse reopenEvent(@PathVariable Long eventId) {
+		return staffEventService.reopenEvent(eventId);
+	}
+
+	@GetMapping(value = "/{eventId}/registrations", params = "!page")
 	public StaffEventRegistrationsResponse listRegistrations(
 			@PathVariable Long eventId,
 			@RequestParam(required = false) String search) {
 		return staffEventService.listRegistrations(eventId, search);
+	}
+
+	@GetMapping(value = "/{eventId}/registrations", params = "page")
+	public StaffEventRegistrationsPageResponse listRegistrationsPaged(
+			@PathVariable Long eventId,
+			@RequestParam int page,
+			@RequestParam(defaultValue = "25") int size,
+			@RequestParam(required = false) String search,
+			@RequestParam(required = false) RegistrationStatus status) {
+		return staffEventService.listRegistrationsPaged(eventId, page, size, search, status);
 	}
 
 	@PostMapping("/{eventId}/registrations/{registrationId}/cancel")

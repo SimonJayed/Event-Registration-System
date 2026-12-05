@@ -85,14 +85,14 @@ class Level2SchemaAndCapacityIntegrationTests {
 	}
 
 	@Test
-	@WithMockUser(username = "m8.staff", roles = "STAFF")
+	@WithMockUser(username = "m8.staff", roles = "ORGANIZER")
 	void onlyConfirmedAndCheckedInRegistrationsConsumeCapacity() throws Exception {
 		Event event = createPublishedEvent(2);
 		StaffUser staff = staffUserRepository.saveAndFlush(new StaffUser(
 				"M8 Staff",
 				"m8.staff." + UUID.randomUUID(),
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 
 		insertRegistration(event, "confirmed@example.test", RegistrationStatus.CONFIRMED, null, null);
 		insertRegistration(
@@ -146,7 +146,7 @@ class Level2SchemaAndCapacityIntegrationTests {
 				"M8 Constraint Staff",
 				"m8.constraint." + UUID.randomUUID(),
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 
 		DataIntegrityViolationException exception = assertThrows(
 				DataIntegrityViolationException.class,

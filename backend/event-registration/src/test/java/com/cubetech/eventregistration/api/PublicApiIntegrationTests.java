@@ -66,29 +66,59 @@ class PublicApiIntegrationTests {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	void listsOnlyPublishedEventsAndReturnsOnlyPublishedDetails() throws Exception {
-		Event published = createEvent(EventStatus.PUBLISHED, 10);
+	void listsPublicLifecyclesExcludesDraftsAndBlocksPostStartRegistration() throws Exception {
+		Event upcoming = createEvent(EventStatus.PUBLISHED, 10);
 		Event draft = createEvent(EventStatus.DRAFT, 10);
+		Event ongoing = createEvent(
+				EventStatus.PUBLISHED,
+				10,
+				Instant.now().minusSeconds(600));
 		Event pastPublished = createEvent(EventStatus.PUBLISHED, 10, Instant.parse("2020-01-01T10:00:00Z"));
+		Event closed = createEvent(EventStatus.CLOSED, 10);
 
 		mockMvc.perform(get("/api/events"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$[?(@.title == '%s')]", published.getTitle()).exists())
-				.andExpect(jsonPath("$[?(@.title == '%s')]", draft.getTitle()).doesNotExist())
-				.andExpect(jsonPath("$[?(@.title == '%s')]", pastPublished.getTitle()).doesNotExist());
+				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", upcoming.getTitle()).value("UPCOMING"))
+				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", ongoing.getTitle()).value("ONGOING"))
+				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", pastPublished.getTitle()).value("ENDED"))
+				.andExpect(jsonPath("$[?(@.title == '%s')]", closed.getTitle()).doesNotExist())
+				.andExpect(jsonPath("$[?(@.title == '%s')]", draft.getTitle()).doesNotExist());
 
-		mockMvc.perform(get("/api/events/{eventId}", published.getId()))
+		mockMvc.perform(get("/api/events/{eventId}", upcoming.getId()))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.id").value(published.getId()))
+				.andExpect(jsonPath("$.id").value(upcoming.getId()))
+				.andExpect(jsonPath("$.lifecycle").value("UPCOMING"))
 				.andExpect(jsonPath("$.description").exists())
 				.andExpect(jsonPath("$.registeredCount").value(0))
 				.andExpect(jsonPath("$.spotsLeft").value(10))
 				.andExpect(jsonPath("$.startsAt", endsWith("+08:00")));
 
+		mockMvc.perform(get("/api/events/{eventId}", pastPublished.getId()))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.lifecycle").value("ENDED"));
+
 		mockMvc.perform(get("/api/events/{eventId}", draft.getId()))
 				.andExpect(status().isNotFound());
 		mockMvc.perform(get("/api/events/{eventId}", Long.MAX_VALUE))
 				.andExpect(status().isNotFound());
+
+		for (Event blocked : new Event[] { ongoing, pastPublished }) {
+			String payload = objectMapper.writeValueAsString(Map.of(
+					"fullName", "Late Attendee",
+					"email", "late." + UUID.randomUUID() + "@example.test",
+					"mobile", "09171234567"));
+			mockMvc.perform(postWithCsrf("/api/events/{eventId}/registrations", blocked.getId())
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(payload))
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.error").value("EVENT_ALREADY_STARTED"));
+
+			mockMvc.perform(postWithCsrf("/api/events/{eventId}/waitlist", blocked.getId())
+							.contentType(MediaType.APPLICATION_JSON)
+							.content(payload))
+					.andExpect(status().isConflict())
+					.andExpect(jsonPath("$.error").value("EVENT_ALREADY_STARTED"));
+		}
 
 		mockMvc.perform(postWithCsrf("/api/events/{eventId}/registrations", draft.getId())
 						.contentType(MediaType.APPLICATION_JSON)

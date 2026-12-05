@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -66,6 +68,20 @@ public interface RegistrationRepository extends JpaRepository<Registration, Long
 	@Query("select r.event.id as eventId, r.status as status, count(r) as total "
 			+ "from Registration r where r.event.id = :eventId group by r.event.id, r.status")
 	List<EventStatusCount> countGroupedByStatusForEvent(@Param("eventId") Long eventId);
+
+	@Query("SELECT r FROM Registration r "
+			+ "WHERE r.event.id = :eventId "
+			+ "AND (:status IS NULL OR r.status = :status) "
+			+ "AND (:searchPattern IS NULL "
+			+ "OR LOWER(r.fullName) LIKE :searchPattern "
+			+ "OR LOWER(r.email) LIKE :searchPattern "
+			+ "OR LOWER(r.ticketCode) LIKE :searchPattern) "
+			+ "ORDER BY r.registeredAt DESC, r.id DESC")
+	Page<Registration> findPagedForEvent(
+			@Param("eventId") Long eventId,
+			@Param("status") RegistrationStatus status,
+			@Param("searchPattern") String searchPattern,
+			Pageable pageable);
 
 	interface EventStatusCount {
 		Long getEventId();

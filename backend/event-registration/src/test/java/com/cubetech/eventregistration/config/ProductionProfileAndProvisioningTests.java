@@ -51,13 +51,14 @@ class ProductionProfileAndProvisioningTests {
 				passwordEncoder,
 				"Prod Admin",
 				username,
-				rawPassword);
+				rawPassword,
+				"ORGANIZER");
 
 		provisioner.run(new DefaultApplicationArguments());
 
 		StaffUser created = staffUserRepository.findByUsername(username).orElseThrow();
 		assertEquals("Prod Admin", created.getName());
-		assertEquals("STAFF", created.getRole());
+		assertEquals("ORGANIZER", created.getRole());
 
 		String storedHash = jdbcTemplate.queryForObject(
 				"SELECT password_hash FROM staff_users WHERE username = ?",
@@ -72,7 +73,8 @@ class ProductionProfileAndProvisioningTests {
 				passwordEncoder,
 				"Different Name",
 				username,
-				"AnotherStrongPassword!99");
+				"AnotherStrongPassword!99",
+				"ORGANIZER");
 		duplicateRun.run(new DefaultApplicationArguments());
 
 		StaffUser unchanged = staffUserRepository.findByUsername(username).orElseThrow();
@@ -91,7 +93,8 @@ class ProductionProfileAndProvisioningTests {
 				passwordEncoder,
 				"Prod Admin",
 				"   ",
-				"StrongProdPassword!2026");
+				"StrongProdPassword!2026",
+				"ORGANIZER");
 		assertThrows(IllegalStateException.class, () -> blankUsername.run(new DefaultApplicationArguments()));
 
 		InitialStaffProvisioner shortPassword = new InitialStaffProvisioner(
@@ -99,7 +102,34 @@ class ProductionProfileAndProvisioningTests {
 				passwordEncoder,
 				"Prod Admin",
 				"prod.admin." + UUID.randomUUID(),
-				"short");
+				"short",
+				"ORGANIZER");
 		assertThrows(IllegalStateException.class, () -> shortPassword.run(new DefaultApplicationArguments()));
+
+		InitialStaffProvisioner invalidRole = new InitialStaffProvisioner(
+				staffUserRepository,
+				passwordEncoder,
+				"Prod Admin",
+				"prod.admin." + UUID.randomUUID(),
+				"StrongProdPassword!2026",
+				"ADMIN");
+		assertThrows(IllegalStateException.class, () -> invalidRole.run(new DefaultApplicationArguments()));
+	}
+
+	@Test
+	void initialStaffProvisionerProvisionsDoorStaffRole() {
+		String username = "prod.door." + UUID.randomUUID();
+		InitialStaffProvisioner doorProvisioner = new InitialStaffProvisioner(
+				staffUserRepository,
+				passwordEncoder,
+				"Door Staff",
+				username,
+				"StrongDoorPassword!2026",
+				"DOOR_STAFF");
+
+		doorProvisioner.run(new DefaultApplicationArguments());
+
+		StaffUser created = staffUserRepository.findByUsername(username).orElseThrow();
+		assertEquals("DOOR_STAFF", created.getRole());
 	}
 }

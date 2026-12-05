@@ -6,8 +6,12 @@ import java.util.List;
 import java.util.Map;
 
 import com.cubetech.eventregistration.common.error.ApiErrorResponse;
+import com.cubetech.eventregistration.ratelimit.InMemoryRateLimiter;
+import com.cubetech.eventregistration.ratelimit.RateLimitFilter;
+import com.cubetech.eventregistration.ratelimit.RateLimitProperties;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -32,12 +36,45 @@ import org.springframework.security.web.context.HttpSessionSecurityContextReposi
 import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfAuthenticationStrategy;
+import org.springframework.security.web.csrf.CsrfFilter;
 import org.springframework.security.web.csrf.CsrfLogoutHandler;
 import org.springframework.security.web.csrf.CsrfTokenRepository;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
 @Configuration
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class PublicApiSecurityConfiguration {
+
+	@Bean
+	InMemoryRateLimiter inMemoryRateLimiter() {
+		return new InMemoryRateLimiter();
+	}
+
+	@Bean
+	CorsConfigurationSource corsConfigurationSource(
+			@Value("${app.cors.allowed-origins:}") List<String> allowedOrigins) {
+		List<String> cleanOrigins = allowedOrigins.stream()
+				.map(String::trim)
+				.filter(origin -> !origin.isEmpty())
+				.toList();
+		if (cleanOrigins.stream().anyMatch("*"::equals)) {
+			throw new IllegalStateException(
+					"Wildcard '*' is not allowed in app.cors.allowed-origins when credentials are enabled.");
+		}
+		CorsConfiguration configuration = new CorsConfiguration();
+		configuration.setAllowedOrigins(cleanOrigins);
+		configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+		configuration.setAllowedHeaders(List.of("Content-Type", "X-XSRF-TOKEN", "X-Requested-With"));
+		configuration.setAllowCredentials(true);
+		configuration.setMaxAge(3600L);
+
+		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+		source.registerCorsConfiguration("/api/**", configuration);
+		return source;
+	}
 
 	@Bean
 	PasswordEncoder passwordEncoder() {
@@ -94,8 +131,14 @@ public class PublicApiSecurityConfiguration {
 			HttpSecurity http,
 			CookieCsrfTokenRepository csrfTokenRepository,
 			SecurityContextRepository securityContextRepository,
+			CorsConfigurationSource corsConfigurationSource,
+			RateLimitProperties rateLimitProperties,
+			InMemoryRateLimiter inMemoryRateLimiter,
 			ObjectMapper objectMapper) throws Exception {
+		RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimitProperties, inMemoryRateLimiter, objectMapper);
 		return http
+				.cors(cors -> cors.configurationSource(corsConfigurationSource))
+				.addFilterAfter(rateLimitFilter, CsrfFilter.class)
 				.csrf(csrf -> csrf
 						.csrfTokenRepository(csrfTokenRepository)
 						.csrfTokenRequestHandler(new StaffCsrfTokenRequestHandler()))
@@ -136,7 +179,15 @@ public class PublicApiSecurityConfiguration {
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
 						.requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
-						.requestMatchers("/api/staff/**").hasRole("STAFF")
+						.requestMatchers(HttpMethod.GET, "/api/staff/events")
+						.hasAnyRole("ORGANIZER", "DOOR_STAFF")
+						.requestMatchers(PathPatternRequestMatcher.pathPattern(
+								HttpMethod.GET, "/api/staff/events/{eventId}/registrations"))
+						.hasAnyRole("ORGANIZER", "DOOR_STAFF")
+						.requestMatchers(PathPatternRequestMatcher.pathPattern(
+								HttpMethod.POST, "/api/staff/events/{eventId}/check-ins"))
+						.hasAnyRole("ORGANIZER", "DOOR_STAFF")
+						.requestMatchers("/api/staff/**").hasRole("ORGANIZER")
 						.anyRequest().denyAll())
 				.build();
 	}

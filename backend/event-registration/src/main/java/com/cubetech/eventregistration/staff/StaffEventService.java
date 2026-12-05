@@ -1,23 +1,35 @@
 package com.cubetech.eventregistration.staff;
 
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import com.cubetech.eventregistration.audit.AuditAction;
+import com.cubetech.eventregistration.audit.AuditLogService;
+import com.cubetech.eventregistration.audit.AuditTargetType;
+import com.cubetech.eventregistration.common.dto.PageResponse;
 import com.cubetech.eventregistration.common.error.ApiException;
 import com.cubetech.eventregistration.common.time.ApiTime;
 import com.cubetech.eventregistration.event.Event;
+import com.cubetech.eventregistration.event.EventLifecycle;
 import com.cubetech.eventregistration.event.EventRepository;
 import com.cubetech.eventregistration.event.EventStatus;
+import com.cubetech.eventregistration.notification.NotificationType;
+import com.cubetech.eventregistration.notification.RegistrationNotificationEvent;
 import com.cubetech.eventregistration.registration.Registration;
 import com.cubetech.eventregistration.registration.RegistrationRepository;
 import com.cubetech.eventregistration.registration.RegistrationStatus;
+import com.cubetech.eventregistration.staff.dto.StaffEventRegistrationsPageResponse;
 import com.cubetech.eventregistration.staff.dto.StaffEventRegistrationsResponse;
 import com.cubetech.eventregistration.staff.dto.StaffEventRequest;
 import com.cubetech.eventregistration.staff.dto.StaffEventResponse;
 import com.cubetech.eventregistration.staff.dto.StaffRegistrationResponse;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,10 +39,18 @@ public class StaffEventService {
 
 	private final EventRepository eventRepository;
 	private final RegistrationRepository registrationRepository;
+	private final AuditLogService auditLogService;
+	private final ApplicationEventPublisher eventPublisher;
 
-	public StaffEventService(EventRepository eventRepository, RegistrationRepository registrationRepository) {
+	public StaffEventService(
+			EventRepository eventRepository,
+			RegistrationRepository registrationRepository,
+			AuditLogService auditLogService,
+			ApplicationEventPublisher eventPublisher) {
 		this.eventRepository = eventRepository;
 		this.registrationRepository = registrationRepository;
+		this.auditLogService = auditLogService;
+		this.eventPublisher = eventPublisher;
 	}
 
 	@Transactional(readOnly = true)
@@ -49,6 +69,35 @@ public class StaffEventService {
 				.toList();
 	}
 
+	@Transactional(readOnly = true)
+	public PageResponse<StaffEventResponse> listEventsPaged(
+			int page,
+			int size,
+			String search,
+			EventStatus status) {
+		String normalizedSearch = normalizeSearch(search);
+		List<StaffEventResponse> filtered = listEvents().stream()
+				.filter(event -> status == null || event.status() == status)
+				.filter(event -> normalizedSearch == null
+						|| event.title().toLowerCase(Locale.ROOT).contains(normalizedSearch)
+						|| event.venue().toLowerCase(Locale.ROOT).contains(normalizedSearch))
+				.sorted(Comparator
+						.comparingInt((StaffEventResponse e) -> staffSectionRank(e.lifecycle()))
+						.thenComparing(StaffEventResponse::startsAt))
+				.toList();
+		return PageResponse.slice(filtered, page, size);
+	}
+
+	private static int staffSectionRank(EventLifecycle lifecycle) {
+		return switch (lifecycle) {
+			case DRAFT -> 0;
+			case ONGOING -> 1;
+			case UPCOMING -> 2;
+			case CLOSED -> 3;
+			case ENDED -> 4;
+		};
+	}
+
 	@Transactional
 	public StaffEventResponse createEvent(StaffEventRequest request) {
 		Event event = new Event(
@@ -59,7 +108,13 @@ public class StaffEventService {
 				request.endsAt().toInstant(),
 				request.capacity(),
 				EventStatus.DRAFT);
-		return toStaffEventResponse(eventRepository.saveAndFlush(event));
+		Event saved = eventRepository.saveAndFlush(event);
+		auditLogService.record(
+				AuditAction.EVENT_CREATED,
+				AuditTargetType.EVENT,
+				saved.getId(),
+				"Created draft event \"" + saved.getTitle() + "\" (capacity " + saved.getCapacity() + ")");
+		return toStaffEventResponse(saved);
 	}
 
 	@Transactional
@@ -87,7 +142,13 @@ public class StaffEventService {
 				request.startsAt().toInstant(),
 				request.endsAt().toInstant(),
 				request.capacity());
-		return toStaffEventResponse(eventRepository.saveAndFlush(event));
+		Event saved = eventRepository.saveAndFlush(event);
+		auditLogService.record(
+				AuditAction.EVENT_UPDATED,
+				AuditTargetType.EVENT,
+				saved.getId(),
+				"Updated event \"" + saved.getTitle() + "\" (capacity " + saved.getCapacity() + ")");
+		return toStaffEventResponse(saved);
 	}
 
 	@Transactional
@@ -112,7 +173,13 @@ public class StaffEventService {
 		}
 
 		event.publish();
-		return toStaffEventResponse(eventRepository.saveAndFlush(event));
+		Event saved = eventRepository.saveAndFlush(event);
+		auditLogService.record(
+				AuditAction.EVENT_PUBLISHED,
+				AuditTargetType.EVENT,
+				saved.getId(),
+				"Published event \"" + saved.getTitle() + "\"");
+		return toStaffEventResponse(saved);
 	}
 
 	@Transactional
@@ -127,7 +194,40 @@ public class StaffEventService {
 		}
 
 		event.close();
-		return toStaffEventResponse(eventRepository.saveAndFlush(event));
+		Event saved = eventRepository.saveAndFlush(event);
+		auditLogService.record(
+				AuditAction.EVENT_CLOSED,
+				AuditTargetType.EVENT,
+				saved.getId(),
+				"Closed event \"" + saved.getTitle() + "\"");
+		return toStaffEventResponse(saved);
+	}
+
+	@Transactional
+	public StaffEventResponse reopenEvent(Long eventId) {
+		Event event = eventRepository.findByIdForUpdate(eventId)
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+		if (event.getStatus() != EventStatus.CLOSED) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"INVALID_EVENT_STATUS",
+					"Only closed events can be reopened.");
+		}
+		if (ApiTime.hasStartedInManila(event.getEndsAt())) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"EVENT_ALREADY_ENDED",
+					"Ended events cannot be reopened.");
+		}
+
+		event.reopen();
+		Event saved = eventRepository.saveAndFlush(event);
+		auditLogService.record(
+				AuditAction.EVENT_REOPENED,
+				AuditTargetType.EVENT,
+				saved.getId(),
+				"Reopened event \"" + saved.getTitle() + "\"");
+		return toStaffEventResponse(saved);
 	}
 
 	@Transactional(readOnly = true)
@@ -154,6 +254,48 @@ public class StaffEventService {
 				registrations);
 	}
 
+	@Transactional(readOnly = true)
+	public StaffEventRegistrationsPageResponse listRegistrationsPaged(
+			Long eventId,
+			int requestedPage,
+			int requestedSize,
+			String search,
+			RegistrationStatus status) {
+		Event event = eventRepository.findById(eventId)
+				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
+		long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
+				eventId,
+				RegistrationStatus.CAPACITY_STATUSES);
+		long checkedInCount = registrationRepository.countByEvent_IdAndStatus(
+				eventId,
+				RegistrationStatus.CHECKED_IN);
+		long waitlistedCount = registrationRepository.countByEvent_IdAndStatus(
+				eventId,
+				RegistrationStatus.WAITLISTED);
+
+		int safePage = Math.max(0, requestedPage);
+		int safeSize = Math.max(1, Math.min(requestedSize, 100));
+		String normalizedSearch = normalizeSearch(search);
+		String searchPattern = normalizedSearch == null ? null : "%" + normalizedSearch + "%";
+		Page<Registration> pageResult = registrationRepository.findPagedForEvent(
+				eventId,
+				status,
+				searchPattern,
+				PageRequest.of(safePage, safeSize));
+		List<StaffRegistrationResponse> items = pageResult.getContent().stream()
+				.map(StaffRegistrationResponse::from)
+				.toList();
+
+		return new StaffEventRegistrationsPageResponse(
+				new StaffEventRegistrationsResponse.EventSummary(event.getId(), event.getTitle(), event.getCapacity()),
+				new StaffEventRegistrationsResponse.Totals(registeredCount, checkedInCount, waitlistedCount),
+				items,
+				pageResult.getNumber(),
+				pageResult.getSize(),
+				pageResult.getTotalElements(),
+				Math.max(1, pageResult.getTotalPages()));
+	}
+
 	@Transactional
 	public StaffRegistrationResponse cancelRegistration(Long eventId, Long registrationId) {
 		eventRepository.findByIdForUpdate(eventId)
@@ -177,8 +319,17 @@ public class StaffEventService {
 					"Checked-in registrations cannot be cancelled.");
 		}
 
+		RegistrationStatus previousStatus = registration.getStatus();
 		registration.cancel();
-		return StaffRegistrationResponse.from(registrationRepository.saveAndFlush(registration));
+		Registration saved = registrationRepository.saveAndFlush(registration);
+		auditLogService.record(
+				AuditAction.REGISTRATION_CANCELLED,
+				AuditTargetType.REGISTRATION,
+				saved.getId(),
+				"Cancelled registration #" + saved.getId() + " for event #" + eventId + " (was " + previousStatus + ")");
+		eventPublisher.publishEvent(
+				RegistrationNotificationEvent.of(saved, NotificationType.STAFF_CANCELLED, null));
+		return StaffRegistrationResponse.from(saved);
 	}
 
 	@Transactional
@@ -204,7 +355,15 @@ public class StaffEventService {
 						"There are no waitlisted attendees to promote."));
 
 		nextWaiter.promoteFromWaitlist();
-		return StaffRegistrationResponse.from(registrationRepository.saveAndFlush(nextWaiter));
+		Registration saved = registrationRepository.saveAndFlush(nextWaiter);
+		auditLogService.record(
+				AuditAction.WAITLIST_PROMOTED,
+				AuditTargetType.REGISTRATION,
+				saved.getId(),
+				"Promoted waitlisted registration #" + saved.getId() + " for event #" + eventId);
+		eventPublisher.publishEvent(
+				RegistrationNotificationEvent.of(saved, NotificationType.PROMOTED, null));
+		return StaffRegistrationResponse.from(saved);
 	}
 
 	@Transactional(readOnly = true)
@@ -271,7 +430,8 @@ public class StaffEventService {
 				waitlistedCount,
 				cancelledCount,
 				noShowCount,
-				event.getStatus());
+				event.getStatus(),
+				EventLifecycle.of(event.getStatus(), event.getStartsAt(), event.getEndsAt()));
 	}
 
 	private static String csvCell(String value) {

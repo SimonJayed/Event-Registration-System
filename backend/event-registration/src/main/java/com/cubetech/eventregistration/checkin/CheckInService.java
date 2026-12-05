@@ -4,6 +4,9 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 
+import com.cubetech.eventregistration.audit.AuditAction;
+import com.cubetech.eventregistration.audit.AuditLogService;
+import com.cubetech.eventregistration.audit.AuditTargetType;
 import com.cubetech.eventregistration.common.error.ApiException;
 import com.cubetech.eventregistration.common.time.ApiTime;
 import com.cubetech.eventregistration.registration.Registration;
@@ -23,12 +26,15 @@ public class CheckInService {
 
 	private final RegistrationRepository registrationRepository;
 	private final StaffUserRepository staffUserRepository;
+	private final AuditLogService auditLogService;
 
 	public CheckInService(
 			RegistrationRepository registrationRepository,
-			StaffUserRepository staffUserRepository) {
+			StaffUserRepository staffUserRepository,
+			AuditLogService auditLogService) {
 		this.registrationRepository = registrationRepository;
 		this.staffUserRepository = staffUserRepository;
+		this.auditLogService = auditLogService;
 	}
 
 	@Transactional
@@ -73,6 +79,12 @@ public class CheckInService {
 		StaffUser staffUser = staffUserRepository.findByUsername(username)
 				.orElseThrow(() -> new IllegalStateException("Authenticated staff account is unavailable."));
 		registration.checkIn(now.toInstant().truncatedTo(ChronoUnit.MICROS), staffUser);
+		auditLogService.record(
+				staffUser,
+				AuditAction.CHECK_IN_COMPLETED,
+				AuditTargetType.REGISTRATION,
+				registration.getId(),
+				"Checked in registration #" + registration.getId() + " for event #" + eventId);
 		return new CheckInResponse(
 				CheckInResult.CHECKED_IN,
 				registration.getFullName(),
@@ -95,7 +107,13 @@ public class CheckInService {
 					"Only checked-in registrations can be undone.");
 		}
 		registration.undoCheckIn();
-		return StaffRegistrationResponse.from(registrationRepository.saveAndFlush(registration));
+		Registration saved = registrationRepository.saveAndFlush(registration);
+		auditLogService.record(
+				AuditAction.CHECK_IN_UNDONE,
+				AuditTargetType.REGISTRATION,
+				saved.getId(),
+				"Undid check-in for registration #" + saved.getId() + " on event #" + eventId);
+		return StaffRegistrationResponse.from(saved);
 	}
 
 	private static CheckInResponse invalidTicket() {

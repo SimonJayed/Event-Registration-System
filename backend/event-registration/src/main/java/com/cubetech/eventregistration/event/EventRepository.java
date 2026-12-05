@@ -1,6 +1,5 @@
 package com.cubetech.eventregistration.event;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,7 +14,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
 
 	List<Event> findAllByOrderByStartsAtAsc();
 
-	List<Event> findAllByStatusAndStartsAtAfterOrderByStartsAtAsc(EventStatus status, Instant startsAt);
+	List<Event> findAllByStatusOrderByStartsAtAsc(EventStatus status);
 
 	Optional<Event> findByIdAndStatus(Long id, EventStatus status);
 

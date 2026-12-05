@@ -123,7 +123,7 @@ class Level2CancellationAndWaitlistIntegrationTests {
 				"M9 Staff",
 				"m9.staff." + UUID.randomUUID(),
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 		Registration registration = registrationRepository.saveAndFlush(new Registration(
 				event,
 				"Checked In User",

@@ -2,6 +2,7 @@ package com.cubetech.eventregistration.event.dto;
 
 import java.time.OffsetDateTime;
 
+import com.cubetech.eventregistration.event.EventLifecycle;
 import com.cubetech.eventregistration.event.EventStatus;
 
 public record EventListItemResponse(
@@ -13,5 +14,6 @@ public record EventListItemResponse(
 		Integer capacity,
 		long registeredCount,
 		long spotsLeft,
-		EventStatus status) {
+		EventStatus status,
+		EventLifecycle lifecycle) {
 }

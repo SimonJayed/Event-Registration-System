@@ -77,7 +77,7 @@ class StaffAuthenticationIntegrationTests {
 				"Test Staff",
 				staffUsername,
 				new BCryptPasswordEncoder().encode(TEST_PASSWORD),
-				"STAFF"));
+				"ORGANIZER"));
 	}
 
 	@Test
@@ -116,7 +116,7 @@ class StaffAuthenticationIntegrationTests {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.name").value("Test Staff"))
 				.andExpect(jsonPath("$.username").value(staffUsername))
-				.andExpect(jsonPath("$.role").value("STAFF"))
+				.andExpect(jsonPath("$.role").value("ORGANIZER"))
 				.andExpect(jsonPath("$.passwordHash").doesNotExist())
 				.andExpect(jsonPath("$.password").doesNotExist())
 				.andReturn();

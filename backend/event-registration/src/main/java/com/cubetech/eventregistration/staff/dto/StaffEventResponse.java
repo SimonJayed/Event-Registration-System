@@ -2,6 +2,7 @@ package com.cubetech.eventregistration.staff.dto;
 
 import java.time.OffsetDateTime;
 
+import com.cubetech.eventregistration.event.EventLifecycle;
 import com.cubetech.eventregistration.event.EventStatus;
 
 public record StaffEventResponse(
@@ -18,5 +19,6 @@ public record StaffEventResponse(
 		long waitlistedCount,
 		long cancelledCount,
 		Long noShowCount,
-		EventStatus status) {
+		EventStatus status,
+		EventLifecycle lifecycle) {
 }

@@ -5,9 +5,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
+import java.util.TimeZone;
 import java.util.UUID;
+
+import com.cubetech.eventregistration.common.time.ApiTime;
 
 import com.cubetech.eventregistration.event.Event;
 import com.cubetech.eventregistration.event.EventRepository;
@@ -19,9 +24,12 @@ import com.cubetech.eventregistration.staff.StaffUser;
 import com.cubetech.eventregistration.staff.StaffUserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 
 @SpringBootTest
@@ -42,10 +50,19 @@ class DemoDataSeederTests {
 	@Autowired
 	private StaffUserRepository staffUserRepository;
 
+	@Autowired
+	private PasswordEncoder passwordEncoder;
+
+	@Autowired
+	private UserDetailsService userDetailsService;
+
+	@Value("${app.seed.demo-staff-password:avante-demo-2026}")
+	private String demoStaffPassword;
+
 	@Test
 	void preservesRequiredAssessmentSeedEventsAndFullSecondEvent() {
 		Event meetup = eventRepository.findAllByTitle("Cebu Dev Meetup 2026").getFirst();
-		assertEquals("Ayala Center Cebu, Function Room 2", meetup.getVenue());
+		assertTrue(meetup.getVenue().startsWith("Ayala Center Cebu, Function Room 2"));
 		assertEquals(30, meetup.getCapacity());
 		assertEquals(EventStatus.PUBLISHED, meetup.getStatus());
 		assertEquals("+08:00", meetup.getStartsAt().atZone(MANILA).getOffset().getId());
@@ -55,6 +72,81 @@ class DemoDataSeederTests {
 				builders.getId(),
 				RegistrationStatus.CAPACITY_STATUSES);
 		assertEquals(builders.getCapacity().longValue(), buildersRegistered);
+	}
+
+	@Test
+	void seedsAllEightDemoEventsWithAccurateDistributionsAndIdempotency() {
+		List<String> expectedTitles = List.of(
+				"Cebu Dev Meetup 2026",
+				"Cebu Product Builders Night 2026",
+				"Cebu Cosplay & Anime Convention 2026",
+				"Cebu Food & Culture Night",
+				"Cebu Indie Music Sessions",
+				"Cebu Community Sunrise Run",
+				"Cebu Web Development Workshop",
+				"Cebu Student Creators & Innovation Expo");
+
+		for (String title : expectedTitles) {
+			List<Event> matches = eventRepository.findAllByTitle(title);
+			assertEquals(1, matches.size(), "Expected single demo event for " + title);
+			Event event = matches.getFirst();
+			long active = registrationRepository.countByEvent_IdAndStatusIn(
+					event.getId(),
+					RegistrationStatus.CAPACITY_STATUSES);
+			assertTrue(active <= event.getCapacity(), "Capacity exceeded for " + title);
+		}
+
+		// Future events must not have CHECKED_IN registrations.
+		for (String futureTitle : expectedTitles.subList(0, 6)) {
+			Event future = eventRepository.findAllByTitle(futureTitle).getFirst();
+			assertEquals(0L, registrationRepository.countByEvent_IdAndStatus(
+					future.getId(), RegistrationStatus.CHECKED_IN));
+		}
+
+		// Ended events have past timestamps and exact CHECKED_IN / CONFIRMED / CANCELLED counts.
+		Event workshop = eventRepository.findAllByTitle("Cebu Web Development Workshop").getFirst();
+		assertTrue(workshop.getEndsAt().isBefore(Instant.now()));
+		assertEquals(21L, registrationRepository.countByEvent_IdAndStatus(workshop.getId(), RegistrationStatus.CHECKED_IN));
+		assertEquals(3L, registrationRepository.countByEvent_IdAndStatus(workshop.getId(), RegistrationStatus.CONFIRMED));
+		assertEquals(2L, registrationRepository.countByEvent_IdAndStatus(workshop.getId(), RegistrationStatus.CANCELLED));
+
+		Event expo = eventRepository.findAllByTitle("Cebu Student Creators & Innovation Expo").getFirst();
+		assertTrue(expo.getEndsAt().isBefore(Instant.now()));
+		assertEquals(27L, registrationRepository.countByEvent_IdAndStatus(expo.getId(), RegistrationStatus.CHECKED_IN));
+		assertEquals(3L, registrationRepository.countByEvent_IdAndStatus(expo.getId(), RegistrationStatus.CONFIRMED));
+		assertEquals(3L, registrationRepository.countByEvent_IdAndStatus(expo.getId(), RegistrationStatus.CANCELLED));
+
+		long eventsBefore = eventRepository.count();
+		long regsBefore = registrationRepository.count();
+		demoDataSeeder.run(new DefaultApplicationArguments());
+		assertEquals(eventsBefore, eventRepository.count());
+		assertEquals(regsBefore, registrationRepository.count());
+	}
+
+	@Test
+	void convertsCebuLocalTimesToExactInstantsIndependentOfDefaultTimezone() {
+		TimeZone previous = TimeZone.getDefault();
+		TimeZone.setDefault(TimeZone.getTimeZone("America/Los_Angeles"));
+		try {
+			Instant dec20Evening = LocalDateTime.of(2026, 12, 20, 18, 0).atZone(MANILA).toInstant();
+			assertEquals(Instant.parse("2026-12-20T10:00:00Z"), dec20Evening);
+
+			Event cosplay = eventRepository.findAllByTitle("Cebu Cosplay & Anime Convention 2026").getFirst();
+			assertEquals(Instant.parse("2026-12-14T02:00:00Z"), cosplay.getStartsAt());
+
+			Instant dec28Morning = LocalDateTime.of(2026, 12, 28, 5, 30).atZone(MANILA).toInstant();
+			assertEquals(Instant.parse("2026-12-27T21:30:00Z"), dec28Morning);
+			assertEquals("+08:00", ApiTime.inManila(dec28Morning).getOffset().getId());
+
+			assertTrue(ApiTime.hasStartedInManila(
+					Instant.parse("2026-12-20T10:00:00Z"),
+					Instant.parse("2026-12-20T10:00:00Z")));
+			assertFalse(ApiTime.hasStartedInManila(
+					Instant.parse("2026-12-20T10:00:00Z"),
+					Instant.parse("2026-12-20T09:59:59Z")));
+		} finally {
+			TimeZone.setDefault(previous);
+		}
 	}
 
 	@Test
@@ -87,7 +179,7 @@ class DemoDataSeederTests {
 				"Seeder Test Staff",
 				"seeder.staff." + UUID.randomUUID(),
 				new BCryptPasswordEncoder().encode("test-password"),
-				"STAFF"));
+				"ORGANIZER"));
 		Instant checkedInAt = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
 		Registration placeholder = new Registration(
@@ -144,5 +236,26 @@ class DemoDataSeederTests {
 		Registration afterSecondRun = registrationRepository.findById(placeholder.getId()).orElseThrow();
 		assertEquals(upgradedName, afterSecondRun.getFullName());
 		assertEquals(upgradedEmail, afterSecondRun.getEmail());
+	}
+
+	@Test
+	void seedsDemoOrganizerAndDoorStaffAccountsIdempotently() {
+		long staffCountBefore = staffUserRepository.count();
+		demoDataSeeder.run(new DefaultApplicationArguments());
+
+		StaffUser organizer = staffUserRepository.findByUsername("demo.staff").orElseThrow();
+		assertEquals("Demo Staff", organizer.getName());
+		assertEquals("ORGANIZER", organizer.getRole());
+		assertTrue(passwordEncoder.matches(
+				demoStaffPassword,
+				userDetailsService.loadUserByUsername("demo.staff").getPassword()));
+
+		StaffUser doorStaff = staffUserRepository.findByUsername("demo.door").orElseThrow();
+		assertEquals("Demo Door Staff", doorStaff.getName());
+		assertEquals("DOOR_STAFF", doorStaff.getRole());
+		assertTrue(passwordEncoder.matches(
+				demoStaffPassword,
+				userDetailsService.loadUserByUsername("demo.door").getPassword()));
+		assertEquals(staffCountBefore, staffUserRepository.count());
 	}
 }

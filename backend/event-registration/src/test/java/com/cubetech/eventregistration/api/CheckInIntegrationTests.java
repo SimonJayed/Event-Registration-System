@@ -92,7 +92,7 @@ class CheckInIntegrationTests {
 				"Check-in Test Staff",
 				staffUsername,
 				new BCryptPasswordEncoder().encode(TEST_PASSWORD),
-				"STAFF"));
+				"ORGANIZER"));
 		staffUserId = staffUser.getId();
 	}
 
@@ -101,6 +101,7 @@ class CheckInIntegrationTests {
 		registrationIds.forEach(registrationRepository::deleteById);
 		eventIds.forEach(eventRepository::deleteById);
 		if (staffUserId != null) {
+			jdbcTemplate.update("DELETE FROM audit_logs WHERE staff_user_id = ?", staffUserId);
 			staffUserRepository.deleteById(staffUserId);
 		}
 		eventIds.clear();

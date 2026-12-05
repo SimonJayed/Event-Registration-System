@@ -1,0 +1,13 @@
+package com.cubetech.eventregistration.audit;
+
+public enum AuditAction {
+	EVENT_CREATED,
+	EVENT_UPDATED,
+	EVENT_PUBLISHED,
+	EVENT_CLOSED,
+	EVENT_REOPENED,
+	REGISTRATION_CANCELLED,
+	WAITLIST_PROMOTED,
+	CHECK_IN_COMPLETED,
+	CHECK_IN_UNDONE
+}

@@ -1,8 +1,12 @@
 package com.cubetech.eventregistration.event;
 
-import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
+import com.cubetech.eventregistration.common.dto.PageResponse;
 import com.cubetech.eventregistration.common.error.ApiException;
 import com.cubetech.eventregistration.common.time.ApiTime;
 import com.cubetech.eventregistration.event.dto.EventDetailResponse;
@@ -26,9 +30,7 @@ public class EventService {
 
 	@Transactional(readOnly = true)
 	public List<EventListItemResponse> listPublishedEvents() {
-		return eventRepository.findAllByStatusAndStartsAtAfterOrderByStartsAtAsc(
-				EventStatus.PUBLISHED,
-				Instant.now())
+		return eventRepository.findAllByStatusOrderByStartsAtAsc(EventStatus.PUBLISHED)
 				.stream()
 				.map(event -> {
 					long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
@@ -43,7 +45,8 @@ public class EventService {
 							event.getCapacity(),
 							registeredCount,
 							spotsLeft(event.getCapacity(), registeredCount),
-							event.getStatus());
+							event.getStatus(),
+							EventLifecycle.of(event.getStatus(), event.getStartsAt(), event.getEndsAt()));
 				})
 				.toList();
 	}
@@ -65,7 +68,56 @@ public class EventService {
 				event.getCapacity(),
 				registeredCount,
 				spotsLeft(event.getCapacity(), registeredCount),
-				event.getStatus());
+				event.getStatus(),
+				EventLifecycle.of(event.getStatus(), event.getStartsAt(), event.getEndsAt()));
+	}
+
+	@Transactional(readOnly = true)
+	public PageResponse<EventListItemResponse> listPublishedEventsPaged(
+			int page,
+			int size,
+			String search,
+			String availability) {
+		String normalizedSearch = search == null ? "" : search.strip().toLowerCase(Locale.ROOT);
+		String normalizedAvail = availability == null ? "all" : availability.strip().toLowerCase(Locale.ROOT);
+		ZoneId manila = ZoneId.of("Asia/Manila");
+		LocalDate today = LocalDate.now(manila);
+
+		List<EventListItemResponse> filtered = listPublishedEvents().stream()
+				.filter(event -> {
+					if ("open".equals(normalizedAvail)
+							&& (event.lifecycle() != EventLifecycle.UPCOMING || event.spotsLeft() < 1)) {
+						return false;
+					}
+					if ("full".equals(normalizedAvail)
+							&& (event.lifecycle() != EventLifecycle.UPCOMING || event.spotsLeft() > 0)) {
+						return false;
+					}
+					if (normalizedSearch.isEmpty()) {
+						return true;
+					}
+					return event.title().toLowerCase(Locale.ROOT).contains(normalizedSearch)
+							|| event.venue().toLowerCase(Locale.ROOT).contains(normalizedSearch);
+				})
+				.sorted(Comparator
+						.comparingInt((EventListItemResponse e) -> publicSectionRank(e, today))
+						.thenComparing(EventListItemResponse::startsAt))
+				.toList();
+		return PageResponse.slice(filtered, page, size);
+	}
+
+	private static int publicSectionRank(EventListItemResponse event, LocalDate today) {
+		if (event.lifecycle() == EventLifecycle.ONGOING) {
+			return 3;
+		}
+		if (event.lifecycle() == EventLifecycle.ENDED) {
+			return 4;
+		}
+		LocalDate startDay = event.startsAt().toLocalDate();
+		if (!startDay.isAfter(today)) {
+			return 0;
+		}
+		return startDay.isAfter(today.plusDays(7)) ? 2 : 1;
 	}
 
 	private static long spotsLeft(int capacity, long registeredCount) {

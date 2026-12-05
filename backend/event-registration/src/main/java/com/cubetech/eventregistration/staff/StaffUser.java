@@ -72,4 +72,13 @@ public class StaffUser {
 	String getPasswordHash() {
 		return passwordHash;
 	}
+
+	public void updateDetails(String name, String role) {
+		this.name = name;
+		this.role = role;
+	}
+
+	public void updatePasswordHash(String passwordHash) {
+		this.passwordHash = passwordHash;
+	}
 }
