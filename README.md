@@ -1,236 +1,190 @@
-# avante — Event Registration System with QR Check-in
+# avante
 
-**Tagline:** *Events move forward.* (from the Cebuano word *abante*, meaning to move forward)
+*Events move forward.* From the Cebuano *abante*, "to move forward".
 
-**avante** is a web-based event registration and check-in system for free, in-person community and technology events, built for the CubeTech Innovations Software Development Internship Assessment.
+A web app for free, in-person community and tech events: registration, QR tickets, waitlists, and door check-in. Built for the CubeTech Innovations Software Development Internship Assessment.
 
-**Assessment Level Reached:** Level 2 (with camera QR scanning and last-spot concurrency protection)
+## At a glance
 
-## Main Features
+| | |
+|---|---|
+| **Level** | **Level 3 (Implemented).** Level 1 manual checks passed; Level 2 and Level 3 are verified by automated tests and implemented but not manually verified on the deployed app. |
+| **Live app** | https://avantevent.vercel.app |
+| **Demo video** | [ADD LINK] |
+| **Stack** | Java 21, Spring Boot, PostgreSQL, React, TypeScript |
 
-### Public Attendee Features
-- **Event browsing & details:** View upcoming `PUBLISHED` events in `Asia/Manila` (UTC+8) 12-hour format with venue, description, capacity progress, and remaining spots.
-- **Registration & validation:** Register with `fullName`, normalized `email`, and 11-digit Philippine `mobile` (`09XXXXXXXXX`), with duplicate active-email prevention (`409 Conflict`).
-- **Waitlist & FIFO position:** Join the waitlist (`WAITLISTED`) on full events without consuming capacity, and view your live 1-based FIFO queue position (`You are #N on the waitlist.`).
-- **Digital QR ticket & lookup:** Receive a dynamic ticket pass with a browser-generated QR SVG (`qrcode.react`) and SVG download for `CONFIRMED`/`CHECKED_IN` tickets. Retrieve tickets via `ticketCode` + `email` or `mobile` with generic `404` privacy protection.
-- **Self-cancellation & re-registration:** Cancel `CONFIRMED` or `WAITLISTED` tickets; cancelling a `CONFIRMED` registration automatically promotes the earliest `WAITLISTED` attendee (`registered_at ASC, id ASC`) and allows re-registration with that email.
+> Free Render hosting may take a few seconds to respond after inactivity.
 
-### Staff Features
-- **Session authentication:** Sign in at `/staff/login` with server-managed HttpOnly sessions and CSRF protection.
-- **Event management:** Create `DRAFT` events, edit details and capacity (prevented from dropping below `CONFIRMED` + `CHECKED_IN` count), publish `DRAFT` events, and close `PUBLISHED` events (blocking new registrations while preserving existing records).
-- **Dashboard metrics:** View `Capacity` (`registered / capacity`), `Confirmed`, `Checked in`, `Waitlisted`, `Cancelled`, and `No-shows` (shown only after event start in `Asia/Manila`).
-- **Check-in & camera QR scanner:** Check in `CONFIRMED` tickets for today's event (`Asia/Manila`) via manual entry or camera QR scanning (`@zxing/browser`) with duplicate-scan cooldown suppression. Displays distinct outcomes: `Checked in`, `Already checked in` (original timestamp), `On waitlist — not confirmed`, `Cancelled`, and `Invalid ticket`.
-- **Attendee management & export:** Search attendees by name or ticket code, undo mistaken check-ins (`CHECKED_IN` -> `CONFIRMED`), cancel `CONFIRMED`/`WAITLISTED` registrations, manually promote the next waitlisted attendee, and export UTF-8 CSV files with formula-injection protection.
+## Contents
 
-## Technology Stack
+1. [Reviewer quick start](#reviewer-quick-start)
+2. [Features](#features)
+3. [Tech stack](#tech-stack)
+4. [Local setup](#local-setup)
+5. [Seed data and staff accounts](#seed-data-and-staff-accounts)
+6. [Data model](#data-model)
+7. [Concurrency and security](#concurrency-and-security)
+8. [Tests](#tests)
+9. [Acceptance checklist](#acceptance-checklist)
+10. [Known limitations](#known-limitations)
+11. [Deployment](#deployment)
 
-- **Backend:** Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Data JPA / Hibernate, PostgreSQL, Flyway, Spring Security
-- **Frontend:** React 19.3, TypeScript, Vite 8.4, Tailwind CSS 4.3, React Router 7.18, Fetch API, `qrcode.react` 4.2, `@zxing/browser`, `lucide-react`
+## Reviewer quick start
 
-## Prerequisites
+| Role | Username | Password | Can do |
+|---|---|---|---|
+| Organizer | [ADD] | [ADD] | Events, attendees, staff, audit logs, check-in |
+| Door staff | [ADD] | [ADD] | Check-in |
 
-- **Java 21** (JDK 21)
-- **PostgreSQL** (running locally on `localhost:5432`)
-- **Node.js and npm**
+**Try it:** register for an event, save the QR ticket, then sign in as staff and scan it.
 
-Maven is included via `backend/event-registration/mvnw.cmd`.
+Check-in only works on the event day (Cebu time, UTC+8). Event for testing check-in: [ADD EVENT NAME AND DATE]
 
-## Database Setup
+## Features
 
-Create the PostgreSQL database configured in `backend/event-registration/src/main/resources/application.properties`:
+### Level 1: Core
+- Event list and details with live capacity in Cebu time (`Asia/Manila`, UTC+8)
+- Registration with validation (name, email, `09XXXXXXXXX` mobile) and duplicate blocking
+- QR ticket with lookup by ticket code + email or mobile
+- Staff sign-in with server-side route protection
+- Check-in by ticket code with clear status outcomes
+- Attendee list with search and totals
 
+### Level 2: Event operations
+- Create, edit, publish, close, and reopen events with capacity and time validation
+- Waitlist with queue position; manual and automatic first-in, first-out promotion
+- Cancellation by attendee or staff
+- Dashboard metrics, UTF-8 CSV export, and undo check-in
+
+### Level 3: Advanced
+| Item | Implementation |
+|---|---|
+| Camera scanning | `@zxing/browser`, with manual ticket-code entry as fallback |
+| Race conditions | Server-side pessimistic locking on registration and check-in |
+| Secure QR content | Non-guessable 12-character ticket codes and per-IP rate limiting |
+| Email | Mailtrap REST API: confirmed, waitlisted, promoted, and cancelled |
+| Roles and audit log | `ORGANIZER` and `DOOR_STAFF` RBAC; filterable audit log |
+| Deployment | Vercel frontend + Render Docker backend over HTTPS |
+
+### Extras
+Bulk check-in and CSV export, organizer-managed staff accounts, and audit log CSV export.
+
+## Tech stack
+
+- **Backend:** Java 21, Spring Boot 4.2.0, Maven Wrapper, Spring Data JPA / Hibernate, PostgreSQL, Flyway, Spring Security, `RestClient`
+- **Frontend:** React 19.3, TypeScript, Vite 8.4, Tailwind CSS 4.3, React Router 7.18, `qrcode.react` 4.2, `@zxing/browser`, `lucide-react`
+
+## Local setup
+
+### Prerequisites
+- **Java 21** (JDK 21), **PostgreSQL** (`localhost:5432`), and **Node.js / npm**
+
+### 1. Database & Environment Variables
+Create the local database:
 ```sql
 CREATE DATABASE event_registration;
 ```
+Copy `backend/event-registration/.env.example` to `backend/event-registration/.env` and set `DB_URL` (`jdbc:postgresql://localhost:5432/event_registration`), `DB_USERNAME`, `DB_PASSWORD`, and `DEMO_STAFF_PASSWORD`. Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_BASE_URL=/api`, `VITE_BACKEND_URL=http://localhost:8080`).
 
-## Environment Configuration
+### 2. Run Locally (Windows PowerShell)
+```powershell
+# Terminal 1 — Backend
+cd backend\event-registration
+.\mvnw.cmd spring-boot:run
 
-1. **Backend (`backend/event-registration/.env`):**
-   `application.properties` declares `spring.config.import=optional:file:.env[.properties]`, so Spring Boot automatically imports `backend/event-registration/.env` when run from `backend\event-registration` (OS environment variables also work and take precedence). Create `backend/event-registration/.env` using `backend/event-registration/.env.example` as a template:
-   - `DB_USERNAME`: PostgreSQL username (defaults to `postgres` if unset)
-   - `DB_PASSWORD`: PostgreSQL password (required)
-   - `DEMO_STAFF_PASSWORD`: Local development password for the seeded `demo.staff` account
-   - `SESSION_COOKIE_SECURE`: Optional (`false` by default in dev; `true` by default in `prod` profile)
-
-2. **Frontend (`frontend/.env`):**
-   Create `frontend/.env` using `frontend/.env.example` as a template:
-   - `VITE_API_BASE_URL`: Frontend API base path (defaults to `/api`)
-   - `VITE_BACKEND_URL`: Vite dev-server proxy target for `/api` (defaults to `http://localhost:8080`)
-
-## Backend and Frontend Startup (Windows PowerShell)
-
-Run the backend and frontend in separate PowerShell terminals from the repository root:
-
-1. **Backend:**
-
-   ```powershell
-   cd backend\event-registration
-   .\mvnw.cmd spring-boot:run
-   ```
-
-2. **Frontend:**
-
-   ```powershell
-   cd frontend
-   npm ci
-   npm run dev
-   ```
-
-## Demo Staff Account
-
-- **Profile:** `DemoDataSeeder` runs in non-`prod` profiles (`@Profile("!prod")`) and idempotently seeds `Cebu Dev Meetup 2026` (`Ayala Center Cebu, Function Room 2`, capacity `30`, `Asia/Manila`), `Cebu Product Builders Night 2026` (capacity `20`, seeded full), and the local `demo.staff` account without overwriting staff edits on restart.
-- **Demo login:** Sign in at `/staff/login` with username `demo.staff` and the password configured via `DEMO_STAFF_PASSWORD` in `backend/event-registration/.env` (for local development only).
-- **Production provisioning:** When running with `SPRING_PROFILES_ACTIVE=prod`, demo seeding is disabled. Use `InitialStaffProvisioner` by setting `PROVISION_STAFF_ENABLED=true`, `PROVISION_STAFF_NAME`, `PROVISION_STAFF_USERNAME`, and `PROVISION_STAFF_PASSWORD` (minimum 12 characters) for a one-time administrative run, then disable `PROVISION_STAFF_ENABLED`.
-
-## Application URLs and Routes
-
-- **Frontend (Vite dev server):** `http://localhost:5173`
-- **Backend API:** `http://localhost:8080` (proxied at `/api` from `http://localhost:5173/api`)
-- **Health endpoint:** `http://localhost:8080/actuator/health`
-
-### Frontend Routes
-- `/` — Public published events list
-- `/events/:eventId` — Event details, highlights, and registration/waitlist entry
-- `/events/:eventId/register` — Registration or waitlist form
-- `/tickets/confirmation` — Dynamic ticket pass, QR code, and cancellation
-- `/tickets/lookup` — Ticket retrieval by code + email or mobile
-- `/staff/login` — Staff sign-in
-- `/staff` — Staff event dashboard and event creation/editing
-- `/staff/events/:eventId` — Staff manual + camera QR check-in
-- `/staff/events/:eventId/attendees` — Searchable attendee table, cancel/promote/undo, CSV export
-
-## API Endpoint Overview
-
-| Method | Path | Access | Purpose |
-|---|---|---|---|
-| `GET` | `/actuator/health` | Public | Health check |
-| `GET` | `/api/auth/csrf` | Public | Issue CSRF token and `XSRF-TOKEN` cookie |
-| `GET` | `/api/events` | Public | List upcoming `PUBLISHED` events |
-| `GET` | `/api/events/{eventId}` | Public | Get `PUBLISHED` event details |
-| `POST` | `/api/events/{eventId}/registrations` | Public + CSRF | Register for an open event (`409` if full) |
-| `POST` | `/api/events/{eventId}/waitlist` | Public + CSRF | Join waitlist (`WAITLISTED`) or confirm if open |
-| `POST` | `/api/tickets/lookup` | Public + CSRF | Retrieve ticket by code + email or mobile |
-| `POST` | `/api/tickets/cancel` | Public + CSRF | Cancel `CONFIRMED`/`WAITLISTED` ticket and promote FIFO |
-| `POST` | `/api/auth/login` | Public + CSRF | Authenticate staff and start session |
-| `GET` | `/api/auth/me` | Authenticated | Get authenticated staff profile |
-| `POST` | `/api/auth/logout` | Authenticated + CSRF | Invalidate staff session |
-| `GET` | `/api/staff/events` | `ROLE_STAFF` | List all events with six dashboard metrics |
-| `POST` | `/api/staff/events` | `ROLE_STAFF` + CSRF | Create `DRAFT` event |
-| `PUT` | `/api/staff/events/{eventId}` | `ROLE_STAFF` + CSRF | Update event details and capacity |
-| `POST` | `/api/staff/events/{eventId}/publish` | `ROLE_STAFF` + CSRF | Publish `DRAFT` event |
-| `POST` | `/api/staff/events/{eventId}/close` | `ROLE_STAFF` + CSRF | Close `PUBLISHED` event |
-| `GET` | `/api/staff/events/{eventId}/registrations` | `ROLE_STAFF` | List/search registrations and totals |
-| `GET` | `/api/staff/events/{eventId}/registrations/export` | `ROLE_STAFF` | Export UTF-8 CSV attendee list |
-| `POST` | `/api/staff/events/{eventId}/registrations/{registrationId}/cancel` | `ROLE_STAFF` + CSRF | Staff-cancel `CONFIRMED`/`WAITLISTED` registration |
-| `POST` | `/api/staff/events/{eventId}/waitlist/promote` | `ROLE_STAFF` + CSRF | Manually promote earliest `WAITLISTED` attendee |
-| `POST` | `/api/staff/events/{eventId}/check-ins` | `ROLE_STAFF` + CSRF | Check in `CONFIRMED` ticket for today's event |
-| `POST` | `/api/staff/events/{eventId}/check-ins/undo` | `ROLE_STAFF` + CSRF | Revert `CHECKED_IN` registration to `CONFIRMED` |
-
-## Architecture and Project Structure
-
-- **Backend:** Layered Spring Boot REST API (`controller` -> `service` -> Spring Data JPA `repository` -> PostgreSQL), Flyway schema migrations, and Spring Security filter chain (`anyRequest().denyAll()` default-deny, `BCryptPasswordEncoder`, HttpOnly/SameSite session cookies, `X-XSRF-TOKEN` CSRF validation, pessimistic event/registration locking).
-- **Frontend:** React SPA communicating with `/api` via Fetch (`credentials: 'include'`, in-memory CSRF token).
-
-```text
-Event-Registration-System/
-├── backend/event-registration/
-│   ├── src/main/java/com/cubetech/eventregistration/
-│   │   ├── checkin/        # Check-in & undo check-in
-│   │   ├── common/         # Error handling & Asia/Manila time helpers
-│   │   ├── config/         # Security, CSRF, DemoDataSeeder, InitialStaffProvisioner
-│   │   ├── event/          # Public event queries & Event entity
-│   │   ├── registration/   # Registration, waitlist, capacity locking
-│   │   ├── staff/          # Staff auth, event management, metrics, CSV export
-│   │   └── ticket/         # Ticket lookup & attendee cancellation
-│   ├── src/main/resources/
-│   │   ├── application.properties
-│   │   ├── application-prod.properties
-│   │   └── db/migration/   # V1__create_initial_schema.sql, V2__level2_lifecycle_and_waitlist.sql
-│   └── src/test/java/      # Integration & config tests
-├── frontend/
-│   ├── public/
-│   │   ├── assets/branding/ # avante-logo.svg, avante-favicon.svg, avante-ticket.svg
-│   │   └── images/          # Illustrative event cover SVGs
-│   └── src/                 # API client, auth context, components, pages, Vitest tests
-├── docs/                    # Assessment specifications
-└── README.md
+# Terminal 2 — Frontend (http://localhost:5173)
+cd frontend
+npm ci
+npm run dev
 ```
 
-## Database Entities and Relationships
+## Seed data and staff accounts
 
-Managed by Flyway (`V1__create_initial_schema.sql` and `V2__level2_lifecycle_and_waitlist.sql`):
+- **`DemoDataSeeder` (Local Development — `@Profile("!prod")`):** Runs automatically in non-`prod` profiles. Idempotently seeds `Cebu Dev Meetup 2026` (capacity `30`), `Cebu Product Builders Night 2026` (capacity `20`, full), additional sample events, and local demo staff accounts (`demo.staff` and `demo.door`, using `DEMO_STAFF_PASSWORD` from `backend/event-registration/.env`) without overwriting existing records.
+- **`ProductionDemoDataSeeder` (Production — `@Profile("prod")`):** Disabled by default (`DEMO_SEED_ENABLED=false`). When explicitly set to `DEMO_SEED_ENABLED=true`, idempotently seeds `Cebu Dev Meetup 2026` (`Ayala Center Cebu Function Room 2`, capacity `30`), `Cebu Product Builders Night 2026` (full + waitlisted), and `Cebu Food & Culture Night` without overwriting existing records, creating fake check-ins/audit logs, or triggering Mailtrap emails. Disable `DEMO_SEED_ENABLED=false` after seeding.
+- **Initial Production Organizer Provisioning (`InitialStaffProvisioner`):** In `prod`, demo staff accounts are never seeded. Provision the initial `ORGANIZER` account by setting `PROVISION_STAFF_ENABLED=true`, `PROVISION_STAFF_NAME`, `PROVISION_STAFF_USERNAME`, `PROVISION_STAFF_PASSWORD` (12+ characters), and `PROVISION_STAFF_ROLE=ORGANIZER` for the first boot, then set `PROVISION_STAFF_ENABLED=false`. Additional staff accounts can be created in the `Staff` tab.
 
-- **`events`:** `id`, `title`, `description`, `venue`, `starts_at`, `ends_at`, `capacity` (`> 0`), `status` (`DRAFT` | `PUBLISHED` | `CLOSED`), `created_at`, `updated_at` (`ends_at > starts_at`).
-- **`staff_users`:** `id`, `name`, `username` (unique), `password_hash` (BCrypt), `role` (`STAFF`), `created_at`.
-- **`registrations`:** `id`, `event_id` (FK -> `events.id`), `full_name`, `email` (lowercase), `mobile` (`^09[0-9]{9}$`), `ticket_code` (unique), `status` (`CONFIRMED` | `CHECKED_IN` | `WAITLISTED` | `CANCELLED`), `registered_at`, `checked_in_at`, `checked_in_by` (FK -> `staff_users.id`). Uses a partial unique index on `(event_id, email)` for active statuses (`CONFIRMED`, `CHECKED_IN`, `WAITLISTED`) and a FIFO waitlist index on `(event_id, registered_at, id)`.
+## Data model
 
-## Running Tests
+Managed by Flyway migrations `V1`–`V4`.
+
+| Table | Columns |
+|---|---|
+| `events` | `id`, `title`, `description`, `venue`, `starts_at`, `ends_at`, `capacity`, `status` (`DRAFT`, `PUBLISHED`, `CLOSED`), `created_at`, `updated_at` |
+| `staff_users` | `id`, `name`, `username` (unique), `password_hash` (BCrypt), `role` (`ORGANIZER`, `DOOR_STAFF`), `created_at` |
+| `registrations` | `id`, `event_id`, `full_name`, `email`, `mobile`, `ticket_code` (unique), `status` (`CONFIRMED`, `CHECKED_IN`, `WAITLISTED`, `CANCELLED`), `registered_at`, `checked_in_at`, `checked_in_by` |
+| `audit_logs` | `id`, `staff_user_id`, `action`, `target_type`, `target_id`, `details`, `created_at` |
+
+## Concurrency and security
+
+**Last spot:** `RegistrationService` runs inside a `@Transactional` boundary and acquires a `PESSIMISTIC_WRITE` row lock on the `events` row (`EventRepository.findByIdAndStatusForUpdate`) before counting `CONFIRMED` + `CHECKED_IN` registrations; the second concurrent request waits for the first transaction to commit, sees capacity reached, and receives `409 Conflict` (`EVENT_FULL`, or joins as `WAITLISTED` via `/waitlist`).
+
+**Simultaneous check-in:** `CheckInService.checkIn` runs inside a `@Transactional` boundary and acquires a `PESSIMISTIC_WRITE` row lock on the `registrations` row (`RegistrationRepository.findByEventIdAndTicketCodeForUpdate`); the second concurrent scan waits for the first commit, sees status `CHECKED_IN`, and returns `ALREADY_CHECKED_IN` with the first check-in timestamp.
+
+**Ticket codes:** Generated with `java.security.SecureRandom` as 12-character codes from a 32-character unambiguous alphanumeric alphabet (`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, excluding `0`, `O`, `1`, `I`).
+
+**Access:** `HttpOnly` session cookies (`SameSite=Lax`, `Secure` in `prod`), CSRF protection (`X-XSRF-TOKEN`), server-side role checks, BCrypt password hashes, and in-memory rate limiting.
+
+## Tests
 
 - **Backend:** `cd backend\event-registration; .\mvnw.cmd test`
 - **Frontend:** `cd frontend; npm test; npm run lint; npm run build`
 
-### Current Automated Test Results
-- **Backend (`.\mvnw.cmd test`):** Verified with Maven/JUnit against PostgreSQL (Flyway V1–V4).
-- **Frontend (`npm test`, `npm run lint`, `npm run build`):** Verified with Vitest, `oxlint`, `tsc -b`, and Vite production build.
+## Acceptance checklist
 
-## Production Deployment Readiness
+Statuses: `Passed` | `Implemented but not manually verified` | `Not implemented`
 
-The application is configured for production deployment behind HTTPS and a reverse proxy, but has **not** been deployed to a live hosting provider yet.
+### Level 1
+| # | Check | Result |
+|---|---|---|
+| 1 | Register for Cebu Dev Meetup 2026 on a phone-sized screen and see a ticket with a QR code | Passed |
+| 2 | Scan the QR with a phone QR app: same ticket code | Passed |
+| 3 | Refresh, then find the ticket with ticket code + email | Passed |
+| 4 | Wrong code or email shows "Ticket not found" and no details | Passed |
+| 5 | Same email twice for one event: second attempt blocked | Passed |
+| 6 | Bad email and 10-digit mobile both show errors | Passed |
+| 7 | Seeded full event shows "Full" with Register disabled | Passed |
+| 8 | Staff page while signed out redirects to sign-in | Passed |
+| 9 | Valid ticket: green "Checked in" with name | Passed |
+| 10 | Same ticket again: yellow "Already checked in" with first time | Passed |
+| 11 | Made-up code and other event's code: "Invalid ticket" | Passed |
+| 12 | Attendee list shows correct registered and checked-in totals | Passed |
 
-### Required Environment Variables
-- **Database:** `DB_URL` (e.g., `jdbc:postgresql://<host>:5432/<db>`), `DB_USERNAME`, `DB_PASSWORD` (required).
-- **HTTPS, Proxy & Cookies:** `SESSION_COOKIE_SECURE` (`true` in `prod`), `SESSION_COOKIE_SAME_SITE` (`lax`), `SERVER_FORWARD_HEADERS_STRATEGY` (`framework` in `prod`), `RATE_LIMIT_TRUST_FORWARDED_FOR` (`false` by default).
-- **CORS:** `APP_CORS_ALLOWED_ORIGINS` (comma-separated explicit frontend origins; never `*`).
-- **Initial Organizer Provisioning:** `PROVISION_STAFF_ENABLED=true`, `PROVISION_STAFF_NAME`, `PROVISION_STAFF_USERNAME`, `PROVISION_STAFF_PASSWORD`, `PROVISION_STAFF_ROLE=ORGANIZER` (set for first boot, then disable `PROVISION_STAFF_ENABLED=false`).
-- **Mailtrap Email API Notifications (optional, disabled by default):**
-  - `MAILTRAP_ENABLED`: Set to `true` to enable outbound emails (`false` by default).
-  - `MAILTRAP_API_TOKEN`: Server-side Mailtrap API Bearer token (required when `MAILTRAP_ENABLED=true`).
-  - `MAILTRAP_SENDER_EMAIL`: Verified sender email address (required when `MAILTRAP_ENABLED=true`).
-  - `MAILTRAP_SENDER_NAME`: Sender display name (defaults to `avante`).
-  - `MAILTRAP_SANDBOX`: Set to `true` for Mailtrap Email Testing Sandbox (`https://sandbox.api.mailtrap.io/api/send/{inbox_id}`), or `false` for live sending (`https://send.api.mailtrap.io/api/send`).
-  - `MAILTRAP_INBOX_ID`: Required when `MAILTRAP_SANDBOX=true`; not required in live mode.
-  - `APP_FRONTEND_BASE_URL`: Optional public frontend origin (e.g., `https://events.example.com`) used to include `Retrieve Ticket` links (`/tickets/lookup`) in confirmation, waitlist, and promotion emails.
-  - *Sandbox setup:* Set `MAILTRAP_ENABLED=true`, `MAILTRAP_SANDBOX=true`, `MAILTRAP_INBOX_ID=<your-sandbox-inbox-id>`, `MAILTRAP_API_TOKEN=<your-sandbox-token>`, and `MAILTRAP_SENDER_EMAIL=no-reply@example.com`.
-  - *Switch to live sending:* Set `MAILTRAP_SANDBOX=false`, `MAILTRAP_API_TOKEN=<your-live-sending-token>`, and `MAILTRAP_SENDER_EMAIL=<your-verified-domain-sender>` (leave `MAILTRAP_INBOX_ID` empty).
+### Level 2
+| # | Check | Result |
+|---|---|---|
+| 1 | Draft event hidden from attendees; appears once published | Implemented but not manually verified |
+| 2 | End time before start time is blocked | Implemented but not manually verified |
+| 3 | Lowering capacity below registrations is blocked with a message | Implemented but not manually verified |
+| 4 | Fill an event, join the waitlist, see position | Implemented but not manually verified |
+| 5 | Waitlisted ticket scans as "On waitlist — not confirmed" | Implemented but not manually verified |
+| 6 | Cancel a confirmed registration: spots +1, scan shows "Cancelled" | Implemented but not manually verified |
+| 7 | Promoted waitlisted person checks in successfully | Implemented but not manually verified |
+| 8 | Cancelling a checked-in registration is blocked | Implemented but not manually verified |
+| 9 | Undo check-in: can check in again, undo is recorded | Implemented but not manually verified |
+| 10 | Dashboard matches attendee list; CSV opens correctly in Excel | Implemented but not manually verified |
 
-### Infrastructure & Runtime Assumptions
-- **PostgreSQL & Migrations:** Provision PostgreSQL and create the target database. Flyway (`V1`–`V4`) runs automatically on startup with `spring.jpa.hibernate.ddl-auto=validate` and never performs destructive resets.
-- **Backend Production Profile:** Run with `--spring.profiles.active=prod` so `DemoDataSeeder` is excluded, `Secure` session cookies are enabled, and `server.forward-headers-strategy=framework` is active.
-- **Frontend Production Build & Vercel Proxy:** Build static assets via `cd frontend; npm ci; npm run build` (Vercel root directory: `frontend`). [frontend/vercel.json](frontend/vercel.json) provides SPA fallback to `/index.html` and a same-origin `/api/:path*` rewrite—replace `YOUR_RENDER_BACKEND.onrender.com` with your Render service hostname before deploying.
-- **Render Backend (Docker) & Managed PostgreSQL:** Deploy [backend/event-registration/Dockerfile](backend/event-registration/Dockerfile) with Render root directory `backend/event-registration`. Convert Render's PostgreSQL URL into a JDBC URL (`DB_URL=jdbc:postgresql://<host>:5432/<db>`), set `DB_USERNAME` and `DB_PASSWORD`, set `APP_FRONTEND_BASE_URL` to your Vercel HTTPS URL, and set `APP_CORS_ALLOWED_ORIGINS` to your Vercel HTTPS origin if any direct cross-origin requests occur.
-- **HTTPS & Trusted Proxy:** Forwarded-header support (`SERVER_FORWARD_HEADERS_STRATEGY=framework`) and `RATE_LIMIT_TRUST_FORWARDED_FOR=true` are safe **only** behind a trusted reverse proxy that terminates TLS and strips or overwrites client-supplied `X-Forwarded-*` headers.
-- **Rate Limiting:** Enabled by default with in-memory fixed-window buckets per endpoint and client IP (`login`: 10/60s, `tickets/lookup`: 30/60s, `tickets/cancel`: 10/60s, `check-ins`: 60/60s); single-instance only.
+### Level 3
+| # | Check | Result |
+|---|---|---|
+| 1 | Camera scan from another phone: correct result, then ready for next | Implemented but not manually verified |
+| 2 | Two browsers take the last spot at once: only one gets it | Implemented but not manually verified |
+| 3 | Two devices check in one ticket at once: only one "Checked in" | Implemented but not manually verified |
+| 4 | Guessed or edited ticket code is never valid | Implemented but not manually verified |
+| 5 | Registration and promotion emails arrive with QR or ticket link | Implemented but not manually verified |
+| 6 | Door staff cannot create or edit events; Organizer can | Implemented but not manually verified |
+| 7 | Deployed link works on a phone over HTTPS, including camera | Implemented but not manually verified |
 
-### Production Verification Checklist (Post-Deploy)
-1. Confirm `/actuator/health` returns `200 UP` over HTTPS.
-2. Confirm Flyway `V1`–`V4` applied cleanly and demo accounts (`demo.staff`) do not exist.
-3. Sign in with the provisioned `ORGANIZER` account and verify `Set-Cookie` carries `HttpOnly`, `Secure`, and `SameSite=Lax`.
-4. Verify `/staff/audit-logs` is accessible to `ORGANIZER` and returns `403` for `DOOR_STAFF`.
-5. If Mailtrap is enabled, trigger a test registration and confirm email delivery without ticket codes in the message body.
+## Known limitations
 
-## Known Limitations & Pending Manual Verification
+- **Temporary Render PostgreSQL plan:** The free Render PostgreSQL database expires on **January 5, 2027** unless upgraded or migrated to a persistent plan.
+- **In-memory rate limiting & email deduplication:** `InMemoryRateLimiter` and `NotificationService` deduplication (`ConcurrentHashMap`, 10,000-key cap) are single-instance in-memory and reset on JVM restart.
+- **Render free-tier spin-down:** Free web services may incur a cold-start delay after inactivity.
 
-- **Deployment:** Production configuration is verified in automated tests, but live cloud/VPS hosting, DNS, TLS certificates, and external Mailtrap API delivery require a target hosting provider.
-- **Email notification deduplication:** `NotificationService` deduplicates `(registrationId, type)` in-memory (`ConcurrentHashMap`, capped at 10,000 entries per JVM instance) and resets on restart; Mailtrap delivery runs `AFTER_COMMIT` so HTTP/network failures are logged (`WARN`) without rolling back registration or cancellation transactions.
-- **Local runtime:** `Poppins` loads from Google Fonts (`fonts.googleapis.com`), falling back to `'Segoe UI', sans-serif` offline.
-- **Pending manual browser & device checks:**
-  1. Full browser walkthrough of public registration and ticket lookup.
-  2. Waitlist position display and attendee cancellation.
-  3. Staff cancellation and manual waitlist promotion.
-  4. Event creation, editing, publishing, and closing.
-  5. Check-in, undo check-in, and dashboard metric refresh.
-  6. CSV export opened in spreadsheet software.
-  7. Live camera permission, QR decoding, scanner start/stop, and camera-track cleanup.
+## Deployment
 
-## Assessment Acceptance Checklist
+> **Render PostgreSQL Expiration Notice:** The current Render Managed PostgreSQL database is on a plan with a **30-day expiration period** starting **December 6, 2026** (expected expiration date: **January 5, 2027**). Only the database hosting plan has this limitation (the application itself does not expire), but after expiration the deployed database and its stored records may become unavailable. Upgrade or migrate the database to a persistent PostgreSQL plan before January 5, 2027 if continued availability is required.
 
-| Level | Requirement | Automated Verification | Manual Browser / Device Status |
-|---|---|---|---|
-| Level 1 | Public event list, `Cebu Dev Meetup 2026` (cap. 30), full seeded event | PASS (`PublicApiIntegrationTests`, `DemoDataSeederTests`) | PASS (verified at Level 1 sign-off) |
-| Level 1 | Registration validation, duplicate active email block, QR ticket & lookup | PASS (`PublicApiIntegrationTests`) | PASS (verified at Level 1 sign-off) |
-| Level 1 | Staff login, route protection, check-in outcomes, attendee search/totals | PASS (`StaffAuthenticationIntegrationTests`, `CheckInIntegrationTests`) | PASS (verified at Level 1 sign-off) |
-| Level 2 | Staff event create (`DRAFT`), edit, capacity guard, publish, close | PASS (`Level2StaffManagementAndExportIntegrationTests`) | Pending manual check |
-| Level 2 | Full-event waitlist, `#N` FIFO position, attendee cancel & auto-promotion | PASS (`Level2CancellationAndWaitlistIntegrationTests`, `TicketPass.test.tsx`) | Pending manual check |
-| Level 2 | Staff cancel, manual promote, `WAITLISTED`/`CANCELLED` scan messages | PASS (`Level2StaffRegistrationManagementIntegrationTests`, `CheckInIntegrationTests`) | Pending manual check |
-| Level 2 | Undo check-in, six dashboard metrics, UTF-8 CSV export | PASS (`Level2DashboardMetricsIntegrationTests`, `Level2StaffManagementAndExportIntegrationTests`, `StaffEventMetrics.test.tsx`) | Pending manual check |
-| Level 2+ | Camera QR scanning (`@zxing/browser`) & duplicate-scan cooldown | PASS (`QrScanner.test.ts` helper tests) | Pending real camera check |
+- **Frontend (Vercel):** Deployed from `frontend` at `https://avantevent.vercel.app`. [frontend/vercel.json](frontend/vercel.json) configures SPA fallback to `/index.html` and a **same-origin `/api/:path*` proxy** forwarding requests to the Render backend (`https://event-registration-system-ahqd.onrender.com/api/:path*`), allowing `HttpOnly; Secure; SameSite=Lax` session and CSRF cookies to work on the same origin.
+- **Backend (Render Docker):** Deployed from [backend/event-registration/Dockerfile](backend/event-registration/Dockerfile) (root directory `backend/event-registration`, `prod` profile active). Set `DB_URL` (`jdbc:postgresql://<host>:5432/<db>`), `DB_USERNAME`, `DB_PASSWORD`, `APP_FRONTEND_BASE_URL` (`https://avantevent.vercel.app`), and `APP_CORS_ALLOWED_ORIGINS` (`https://avantevent.vercel.app`). Health check: `GET /actuator/health`.
+- **Mailtrap Email API:** Set `MAILTRAP_ENABLED=true`, `MAILTRAP_API_TOKEN`, `MAILTRAP_SENDER_EMAIL`, `MAILTRAP_SENDER_NAME`, `MAILTRAP_SANDBOX` (`true` with `MAILTRAP_INBOX_ID` for Sandbox; `false` for Live), and `APP_FRONTEND_BASE_URL`.

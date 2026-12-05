@@ -40,15 +40,24 @@ public class RegistrationService {
 
 	@Transactional
 	public TicketResponse register(Long eventId, RegistrationRequest request) {
-		return createRegistration(eventId, request, false);
+		return createRegistration(eventId, request, false, true);
 	}
 
 	@Transactional
 	public TicketResponse joinWaitlist(Long eventId, RegistrationRequest request) {
-		return createRegistration(eventId, request, true);
+		return createRegistration(eventId, request, true, true);
 	}
 
-	private TicketResponse createRegistration(Long eventId, RegistrationRequest request, boolean allowWaitlist) {
+	@Transactional
+	public TicketResponse seedRegistration(Long eventId, RegistrationRequest request, boolean allowWaitlist) {
+		return createRegistration(eventId, request, allowWaitlist, false);
+	}
+
+	private TicketResponse createRegistration(
+			Long eventId,
+			RegistrationRequest request,
+			boolean allowWaitlist,
+			boolean publishNotification) {
 		Event event = eventRepository.findByIdAndStatusForUpdate(eventId, EventStatus.PUBLISHED)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
 
@@ -89,12 +98,16 @@ public class RegistrationService {
 					eventId,
 					saved.getRegisteredAt(),
 					saved.getId())) + 1;
-			eventPublisher.publishEvent(
-					RegistrationNotificationEvent.of(saved, NotificationType.WAITLISTED, position));
+			if (publishNotification) {
+				eventPublisher.publishEvent(
+						RegistrationNotificationEvent.of(saved, NotificationType.WAITLISTED, position));
+			}
 			return TicketResponse.from(saved, position);
 		}
-		eventPublisher.publishEvent(
-				RegistrationNotificationEvent.of(saved, NotificationType.CONFIRMED, null));
+		if (publishNotification) {
+			eventPublisher.publishEvent(
+					RegistrationNotificationEvent.of(saved, NotificationType.CONFIRMED, null));
+		}
 		return TicketResponse.from(saved);
 	}
 
