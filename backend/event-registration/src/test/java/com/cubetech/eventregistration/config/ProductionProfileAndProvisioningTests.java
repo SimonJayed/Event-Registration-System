@@ -7,13 +7,16 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.UUID;
 
+import com.cubetech.eventregistration.event.EventRepository;
+import com.cubetech.eventregistration.registration.RegistrationRepository;
+import com.cubetech.eventregistration.registration.RegistrationService;
 import com.cubetech.eventregistration.staff.StaffUser;
 import com.cubetech.eventregistration.staff.StaffUserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.ApplicationContext;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
@@ -23,9 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
 @ActiveProfiles("prod")
 @Transactional
 class ProductionProfileAndProvisioningTests {
-
-	@Autowired
-	private ApplicationContext applicationContext;
 
 	@Autowired
 	private StaffUserRepository staffUserRepository;
@@ -38,8 +38,22 @@ class ProductionProfileAndProvisioningTests {
 
 	@Test
 	void prodProfileExcludesDemoDataSeederAndDisablesProvisionerByDefault() {
-		assertTrue(applicationContext.getBeansOfType(DemoDataSeeder.class).isEmpty());
-		assertTrue(applicationContext.getBeansOfType(InitialStaffProvisioner.class).isEmpty());
+		new ApplicationContextRunner()
+				.withUserConfiguration(
+						DemoDataSeeder.class,
+						ProductionDemoDataSeeder.class,
+						InitialStaffProvisioner.class)
+				.withPropertyValues("spring.profiles.active=prod")
+				.withBean(EventRepository.class, () -> org.mockito.Mockito.mock(EventRepository.class))
+				.withBean(RegistrationRepository.class, () -> org.mockito.Mockito.mock(RegistrationRepository.class))
+				.withBean(RegistrationService.class, () -> org.mockito.Mockito.mock(RegistrationService.class))
+				.withBean(StaffUserRepository.class, () -> staffUserRepository)
+				.withBean(PasswordEncoder.class, () -> passwordEncoder)
+				.run(ctx -> {
+					assertTrue(ctx.getBeansOfType(DemoDataSeeder.class).isEmpty());
+					assertTrue(ctx.getBeansOfType(ProductionDemoDataSeeder.class).isEmpty());
+					assertTrue(ctx.getBeansOfType(InitialStaffProvisioner.class).isEmpty());
+				});
 	}
 
 	@Test
