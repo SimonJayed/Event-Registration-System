@@ -1,14 +1,23 @@
 import type {
+  AuditAction,
+  AuditLog,
   CheckInResult,
+  CreateStaffUserInput,
   CsrfToken,
   EventDetail,
   EventListItem,
+  EventStatus,
+  PageResponse,
+  RegistrationStatus,
   StaffEvent,
   StaffEventInput,
   StaffProfile,
   StaffRegistration,
   StaffRegistrations,
+  StaffRegistrationsPage,
+  StaffUserAccount,
   Ticket,
+  UpdateStaffUserInput,
 } from './types'
 
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
@@ -127,12 +136,25 @@ async function request<T>(
     headers.set(csrf.headerName, csrf.token)
   }
 
-  const response = await fetch(`${apiBaseUrl}${path}`, {
+  let response = await fetch(`${apiBaseUrl}${path}`, {
     method,
     credentials: 'include',
     headers,
     body,
   })
+
+  if (response.status === 403 && unsafeMethods.has(method)) {
+    clearCsrfToken()
+    const freshCsrf = await fetchCsrfToken(true)
+    const retryHeaders = new Headers(headers)
+    retryHeaders.set(freshCsrf.headerName, freshCsrf.token)
+    response = await fetch(`${apiBaseUrl}${path}`, {
+      method,
+      credentials: 'include',
+      headers: retryHeaders,
+      body,
+    })
+  }
 
   if (
     typeof window !== 'undefined' &&
@@ -162,6 +184,22 @@ function clearCsrfToken() {
 export const api = {
   events: {
     list: () => request<EventListItem[]>('/events'),
+    listPaged: (params: {
+      page: number
+      size: number
+      search?: string
+      availability?: 'all' | 'open' | 'full'
+    }) => {
+      const qs = new URLSearchParams({
+        page: String(Math.max(0, params.page - 1)),
+        size: String(params.size),
+      })
+      if (params.search?.trim()) qs.set('search', params.search.trim())
+      if (params.availability && params.availability !== 'all') {
+        qs.set('availability', params.availability)
+      }
+      return request<PageResponse<EventListItem>>(`/events?${qs.toString()}`)
+    },
     get: (eventId: number) => request<EventDetail>(`/events/${eventId}`),
     register: (
       eventId: number,
@@ -205,6 +243,20 @@ export const api = {
   },
   staff: {
     events: () => request<StaffEvent[]>('/staff/events'),
+    eventsPaged: (params: {
+      page: number
+      size: number
+      search?: string
+      status?: 'ALL' | EventStatus
+    }) => {
+      const qs = new URLSearchParams({
+        page: String(Math.max(0, params.page - 1)),
+        size: String(params.size),
+      })
+      if (params.search?.trim()) qs.set('search', params.search.trim())
+      if (params.status && params.status !== 'ALL') qs.set('status', params.status)
+      return request<PageResponse<StaffEvent>>(`/staff/events?${qs.toString()}`)
+    },
     createEvent: (details: StaffEventInput) =>
       request<StaffEvent>('/staff/events', { method: 'POST', body: details }),
     updateEvent: (eventId: number, details: StaffEventInput) =>
@@ -216,10 +268,31 @@ export const api = {
       request<StaffEvent>(`/staff/events/${eventId}/publish`, { method: 'POST' }),
     closeEvent: (eventId: number) =>
       request<StaffEvent>(`/staff/events/${eventId}/close`, { method: 'POST' }),
+    reopenEvent: (eventId: number) =>
+      request<StaffEvent>(`/staff/events/${eventId}/reopen`, { method: 'POST' }),
     registrations: (eventId: number, search: string) => {
       const query = search ? `?search=${encodeURIComponent(search)}` : ''
       return request<StaffRegistrations>(
         `/staff/events/${eventId}/registrations${query}`,
+      )
+    },
+    registrationsPaged: (
+      eventId: number,
+      params: {
+        page: number
+        size: number
+        search?: string
+        status?: 'ALL' | RegistrationStatus
+      },
+    ) => {
+      const qs = new URLSearchParams({
+        page: String(Math.max(0, params.page - 1)),
+        size: String(params.size),
+      })
+      if (params.search?.trim()) qs.set('search', params.search.trim())
+      if (params.status && params.status !== 'ALL') qs.set('status', params.status)
+      return request<StaffRegistrationsPage>(
+        `/staff/events/${eventId}/registrations?${qs.toString()}`,
       )
     },
     exportRegistrationsUrl: (eventId: number, search: string) => {
@@ -245,6 +318,34 @@ export const api = {
       request<StaffRegistration>(`/staff/events/${eventId}/waitlist/promote`, {
         method: 'POST',
       }),
+    auditLogs: (limit = 50) =>
+      request<AuditLog[]>(`/staff/audit-logs?limit=${encodeURIComponent(String(limit))}`),
+    auditLogsPaged: (params: {
+      page: number
+      size: number
+      search?: string
+      action?: 'ALL' | AuditAction
+    }) => {
+      const qs = new URLSearchParams({
+        page: String(Math.max(0, params.page - 1)),
+        size: String(params.size),
+      })
+      if (params.search?.trim()) qs.set('search', params.search.trim())
+      if (params.action && params.action !== 'ALL') qs.set('action', params.action)
+      return request<PageResponse<AuditLog>>(`/staff/audit-logs?${qs.toString()}`)
+    },
+    users: {
+      list: () => request<StaffUserAccount[]>('/staff/users'),
+      create: (input: CreateStaffUserInput) =>
+        request<StaffUserAccount>('/staff/users', { method: 'POST', body: input }),
+      update: (userId: number, input: UpdateStaffUserInput) =>
+        request<StaffUserAccount>(`/staff/users/${userId}`, {
+          method: 'PATCH',
+          body: input,
+        }),
+      remove: (userId: number) =>
+        request<void>(`/staff/users/${userId}`, { method: 'DELETE' }),
+    },
   },
 }
 

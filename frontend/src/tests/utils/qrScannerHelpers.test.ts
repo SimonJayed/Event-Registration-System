@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractTicketCode, shouldSuppressDuplicateScan } from './qrScannerHelpers'
+import { extractTicketCode, shouldSuppressDuplicateScan } from '../../utils/qrScannerHelpers'
 
 describe('QR scanner helpers', () => {
   it('extracts trimmed ticket codes and rejects empty or malformed QR payloads', () => {

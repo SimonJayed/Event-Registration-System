@@ -13,6 +13,23 @@ export function LoadingState({ message = 'Loading' }: { message?: string }) {
   )
 }
 
+export function SkeletonList({
+  message = 'Loading',
+  rows = 3,
+}: {
+  message?: string
+  rows?: number
+}) {
+  return (
+    <div className="skeleton-list mt-4" role="status">
+      <span className="sr-only">{message}</span>
+      {Array.from({ length: rows }, (_, index) => (
+        <div className="skeleton-row" aria-hidden="true" key={index} />
+      ))}
+    </div>
+  )
+}
+
 export function ErrorState({
   message,
   onRetry,
@@ -27,7 +44,7 @@ export function ErrorState({
     >
       <span>{message}</span>
       {onRetry && (
-        <button className="button-secondary min-h-9 px-3 py-1.5" onClick={onRetry}>
+        <button className="button-secondary button-sm" onClick={onRetry}>
           Try again
         </button>
       )}
