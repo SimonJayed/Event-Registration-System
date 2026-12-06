@@ -56,7 +56,6 @@ export function AttendeesPage() {
   useEffect(() => {
     let active = true
     const timer = window.setTimeout(() => {
-      setLoading(true)
       setError(null)
       api.staff
         .registrationsPaged(event.id, {
@@ -68,7 +67,6 @@ export function AttendeesPage() {
         .then((result) => {
           if (active) {
             setData(result)
-            setSelectedIds([])
           }
         })
         .catch((cause: unknown) => {

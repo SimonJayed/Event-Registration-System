@@ -268,7 +268,7 @@ export function EventsPage() {
     data: PageResponse<EventListItem> | null
     error: string | null
   } | null>(null)
-  const requestKey = `${reloadKey}:${page}:${pageSize}:${search.trim()}:${statusFilter}`
+  const requestKey = `${page}:${pageSize}:${search.trim()}:${statusFilter}`
   const currentResponse = response?.key === requestKey ? response : null
   const pageData = currentResponse?.data ?? null
   const events = pageData?.items ?? []
@@ -315,7 +315,7 @@ export function EventsPage() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [page, pageSize, requestKey, search, statusFilter])
+  }, [page, pageSize, reloadKey, requestKey, search, statusFilter])
 
   const totalItems = pageData?.totalItems ?? 0
   const currentPage = (pageData?.page ?? 0) + 1
@@ -676,8 +676,7 @@ export function EventDetailsPage() {
     error: string | null
   } | null>(null)
   const validEventId = Number.isSafeInteger(eventId) && eventId > 0
-  const currentResponse =
-    response?.eventId === eventId && response.key === reloadKey ? response : null
+  const currentResponse = response?.eventId === eventId ? response : null
   const event = currentResponse?.event ?? null
   const loading = validEventId && currentResponse === null
   const error = currentResponse?.error ?? null
@@ -701,15 +700,19 @@ export function EventDetailsPage() {
       })
       .catch((cause: unknown) => {
         if (active) {
-          setResponse({
-            eventId,
-            key: reloadKey,
-            event: null,
-            error:
-              cause instanceof ApiError && cause.status === 404
-                ? 'This event could not be found.'
-                : getErrorMessage(cause, 'Event details could not be loaded.'),
-          })
+          setResponse((prev) =>
+            prev?.eventId === eventId && prev.event
+              ? prev
+              : {
+                  eventId,
+                  key: reloadKey,
+                  event: null,
+                  error:
+                    cause instanceof ApiError && cause.status === 404
+                      ? 'This event could not be found.'
+                      : getErrorMessage(cause, 'Event details could not be loaded.'),
+                },
+          )
         }
       })
     return () => {
@@ -936,7 +939,6 @@ function RegistrationForm({
 export function RegistrationPage() {
   const { eventId: eventIdParam } = useParams()
   const eventId = Number(eventIdParam)
-  const [reloadKey, setReloadKey] = useState(0)
   const [eventResponse, setEventResponse] = useState<{
     eventId: number
     event: EventDetail | null
@@ -948,15 +950,6 @@ export function RegistrationPage() {
   const event = currentEventResponse?.event ?? null
   const eventError = currentEventResponse?.error ?? null
   const loadingEvent = validEventId && currentEventResponse === null
-
-  useEffect(() => {
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        setReloadKey((key) => key + 1)
-      }
-    }, 20_000)
-    return () => window.clearInterval(interval)
-  }, [])
 
   useEffect(() => {
     let active = true
@@ -981,7 +974,7 @@ export function RegistrationPage() {
     return () => {
       active = false
     }
-  }, [eventId, reloadKey, validEventId])
+  }, [eventId, validEventId])
 
   if (!validEventId) {
     return (
