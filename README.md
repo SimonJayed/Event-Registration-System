@@ -1,48 +1,37 @@
 # avante
 
-*Events move forward.* From the Cebuano *abante*, "to move forward".
+_Events move forward._ From the Cebuano _abante_, "to move forward".
 
 A web app for free, in-person community and tech events: registration, QR tickets, waitlists, and door check-in. Built for the CubeTech Innovations Software Development Internship Assessment.
 
 ## At a glance
 
-| | |
-|---|---|
-| **Level** | **Level 3 (Implemented).** Level 1 and Level 2 manual checks passed; Level 3 camera scanning, concurrency, ticket security, role-based access, and production HTTPS deployment passed (email notification delivery is verified by automated tests and pending manual verification). |
-| **Live app** | https://avantevent.vercel.app |
-| **Demo video** | [ADD LINK] |
-| **Stack** | Java 21, Spring Boot, PostgreSQL, React, TypeScript |
+|                |                                                                                                                                      |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Level**      | **Level 3 (Verified).** All Level 1, Level 2, and Level 3 manual and automated acceptance checks passed on the deployed application. |
+| **Live app**   | https://avantevent.vercel.app                                                                                                        |
+| **Demo video** | [ADD LINK]                                                                                                                           |
+| **Stack**      | Java 21, Spring Boot, PostgreSQL, React, TypeScript                                                                                  |
 
 > Free Render hosting may take a few seconds to respond after inactivity.
 
 ## Contents
 
-1. [Reviewer quick start](#reviewer-quick-start)
-2. [Features](#features)
-3. [Tech stack](#tech-stack)
-4. [Local setup](#local-setup)
-5. [Seed data and staff accounts](#seed-data-and-staff-accounts)
-6. [Data model](#data-model)
-7. [Concurrency and security](#concurrency-and-security)
-8. [Tests](#tests)
-9. [Acceptance checklist](#acceptance-checklist)
-10. [Known limitations](#known-limitations)
-11. [Deployment](#deployment)
-
-## Reviewer quick start
-
-| Role | Username | Password | Can do |
-|---|---|---|---|
-| Organizer | [ADD] | [ADD] | Events, attendees, staff, audit logs, check-in |
-| Door staff | [ADD] | [ADD] | Check-in |
-
-**Try it:** register for an event, save the QR ticket, then sign in as staff and scan it.
-
-Check-in only works on the event day (Cebu time, UTC+8). Event for testing check-in: [ADD EVENT NAME AND DATE]
+1. [Features](#features)
+2. [Tech stack](#tech-stack)
+3. [Local setup](#local-setup)
+4. [Seed data and staff accounts](#seed-data-and-staff-accounts)
+5. [Data model](#data-model)
+6. [Concurrency and security](#concurrency-and-security)
+7. [Tests](#tests)
+8. [Acceptance checklist](#acceptance-checklist)
+9. [Known limitations](#known-limitations)
+10. [Deployment](#deployment)
 
 ## Features
 
 ### Level 1: Core
+
 - Event list and details with live capacity in Cebu time (`Asia/Manila`, UTC+8)
 - Registration with validation (name, email, `09XXXXXXXXX` mobile) and duplicate blocking
 - QR ticket with lookup by ticket code + email or mobile
@@ -51,23 +40,26 @@ Check-in only works on the event day (Cebu time, UTC+8). Event for testing check
 - Attendee list with search and totals
 
 ### Level 2: Event operations
+
 - Create, edit, publish, close, and reopen events with capacity and time validation
 - Waitlist with queue position; manual and automatic first-in, first-out promotion
 - Cancellation by attendee or staff
 - Dashboard metrics, UTF-8 CSV export, and undo check-in
 
 ### Level 3: Advanced
-| Item | Implementation |
-|---|---|
-| Camera scanning | `@zxing/browser`, with manual ticket-code entry as fallback |
-| Race conditions | Server-side pessimistic locking on registration and check-in |
-| Secure QR content | Non-guessable 12-character ticket codes and per-IP rate limiting |
-| Email | Mailtrap REST API: confirmed, waitlisted, promoted, and cancelled |
-| Roles and audit log | `ORGANIZER` and `DOOR_STAFF` RBAC; filterable audit log |
-| Deployment | Vercel frontend + Render Docker backend over HTTPS |
+
+| Item                | Implementation                                                    |
+| ------------------- | ----------------------------------------------------------------- |
+| Camera scanning     | `@zxing/browser`, with manual ticket-code entry as fallback       |
+| Race conditions     | Server-side pessimistic locking on registration and check-in      |
+| Secure QR content   | Non-guessable 12-character ticket codes and per-IP rate limiting  |
+| Email               | Mailtrap REST API: confirmed, waitlisted, promoted, and cancelled |
+| Roles and audit log | `ORGANIZER` and `DOOR_STAFF` RBAC; filterable audit log           |
+| Deployment          | Vercel frontend + Render Docker backend over HTTPS                |
 
 ### Extras
-Bulk check-in and CSV export, organizer-managed staff accounts, and audit log CSV export.
+
+Bulk check-in and attendee CSV export, organizer-managed staff accounts, and filterable audit logs.
 
 ## Tech stack
 
@@ -77,16 +69,21 @@ Bulk check-in and CSV export, organizer-managed staff accounts, and audit log CS
 ## Local setup
 
 ### Prerequisites
+
 - **Java 21** (JDK 21), **PostgreSQL** (`localhost:5432`), and **Node.js / npm**
 
 ### 1. Database & Environment Variables
+
 Create the local database:
+
 ```sql
 CREATE DATABASE event_registration;
 ```
+
 Copy `backend/event-registration/.env.example` to `backend/event-registration/.env` and set `DB_URL` (`jdbc:postgresql://localhost:5432/event_registration`), `DB_USERNAME`, `DB_PASSWORD`, and `DEMO_STAFF_PASSWORD`. Copy `frontend/.env.example` to `frontend/.env` (`VITE_API_BASE_URL=/api`, `VITE_BACKEND_URL=http://localhost:8080`).
 
 ### 2. Run Locally (Windows PowerShell)
+
 ```powershell
 # Terminal 1 — Backend
 cd backend\event-registration
@@ -106,14 +103,14 @@ npm run dev
 
 ## Data model
 
-Managed by Flyway migrations `V1`–`V4`.
+Managed by Flyway migrations `V1`–`V5`.
 
-| Table | Columns |
-|---|---|
-| `events` | `id`, `title`, `description`, `venue`, `starts_at`, `ends_at`, `capacity`, `status` (`DRAFT`, `PUBLISHED`, `CLOSED`), `created_at`, `updated_at` |
-| `staff_users` | `id`, `name`, `username` (unique), `password_hash` (BCrypt), `role` (`ORGANIZER`, `DOOR_STAFF`), `created_at` |
+| Table           | Columns                                                                                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events`        | `id`, `title`, `description`, `venue`, `starts_at`, `ends_at`, `capacity`, `status` (`DRAFT`, `PUBLISHED`, `CLOSED`), `created_at`, `updated_at`                                             |
+| `staff_users`   | `id`, `name`, `username` (unique), `password_hash` (BCrypt), `role` (`ORGANIZER`, `DOOR_STAFF`), `password_change_required`, `password_updated_at`, `created_at`                             |
 | `registrations` | `id`, `event_id`, `full_name`, `email`, `mobile`, `ticket_code` (unique), `status` (`CONFIRMED`, `CHECKED_IN`, `WAITLISTED`, `CANCELLED`), `registered_at`, `checked_in_at`, `checked_in_by` |
-| `audit_logs` | `id`, `staff_user_id`, `action`, `target_type`, `target_id`, `details`, `created_at` |
+| `audit_logs`    | `id`, `staff_user_id`, `action`, `target_type`, `target_id`, `details`, `created_at`                                                                                                         |
 
 ## Concurrency and security
 
@@ -135,50 +132,54 @@ Managed by Flyway migrations `V1`–`V4`.
 Statuses: `Passed` | `Implemented but not manually verified` | `Not implemented`
 
 ### Level 1
-| # | Check | Result |
-|---|---|---|
-| 1 | Register for Cebu Dev Meetup 2026 on a phone-sized screen and see a ticket with a QR code | Passed |
-| 2 | Scan the QR with a phone QR app: same ticket code | Passed |
-| 3 | Refresh, then find the ticket with ticket code + email | Passed |
-| 4 | Wrong code or email shows "Ticket not found" and no details | Passed |
-| 5 | Same email twice for one event: second attempt blocked | Passed |
-| 6 | Bad email and 10-digit mobile both show errors | Passed |
-| 7 | Seeded full event shows "Full" with Register disabled | Passed |
-| 8 | Staff page while signed out redirects to sign-in | Passed |
-| 9 | Valid ticket: green "Checked in" with name | Passed |
-| 10 | Same ticket again: yellow "Already checked in" with first time | Passed |
-| 11 | Made-up code and other event's code: "Invalid ticket" | Passed |
-| 12 | Attendee list shows correct registered and checked-in totals | Passed |
+
+| #   | Check                                                                                     | Result |
+| --- | ----------------------------------------------------------------------------------------- | ------ |
+| 1   | Register for Cebu Dev Meetup 2026 on a phone-sized screen and see a ticket with a QR code | Passed |
+| 2   | Scan the QR with a phone QR app: same ticket code                                         | Passed |
+| 3   | Refresh, then find the ticket with ticket code + email                                    | Passed |
+| 4   | Wrong code or email shows "Ticket not found" and no details                               | Passed |
+| 5   | Same email twice for one event: second attempt blocked                                    | Passed |
+| 6   | Bad email and 10-digit mobile both show errors                                            | Passed |
+| 7   | Seeded full event shows "Full" with Register disabled                                     | Passed |
+| 8   | Staff page while signed out redirects to sign-in                                          | Passed |
+| 9   | Valid ticket: green "Checked in" with name                                                | Passed |
+| 10  | Same ticket again: yellow "Already checked in" with first time                            | Passed |
+| 11  | Made-up code and other event's code: "Invalid ticket"                                     | Passed |
+| 12  | Attendee list shows correct registered and checked-in totals                              | Passed |
 
 ### Level 2
-| # | Check | Result |
-|---|---|---|
-| 1 | Create a draft event as Organizer (hidden from public list), then publish it (visible to attendees) | Passed |
-| 2 | End time earlier than start time is blocked by validation | Passed |
-| 3 | Lowering capacity below confirmed/checked-in count is rejected | Passed |
-| 4 | Fill an event to capacity and register another attendee: enters waitlist with correct position | Passed |
-| 5 | Scan a waitlisted attendee's QR code: check-in rejected with waitlist status | Passed |
-| 6 | Cancel a confirmed registration: one spot becomes available | Passed |
-| 7 | First waitlisted attendee is promoted automatically and receives notification | Passed |
-| 8 | Cancelling a checked-in registration is blocked | Passed |
-| 9 | Undo check-in as Organizer: returns to eligible state and action is recorded | Passed |
-| 10 | Compare dashboard metrics against attendee list; export attendee CSV and verify in Excel (headers, encoding, data) | Passed |
+
+| #   | Check                                                                                                              | Result |
+| --- | ------------------------------------------------------------------------------------------------------------------ | ------ |
+| 1   | Create a draft event as Organizer (hidden from public list), then publish it (visible to attendees)                | Passed |
+| 2   | End time earlier than start time is blocked by validation                                                          | Passed |
+| 3   | Lowering capacity below confirmed/checked-in count is rejected                                                     | Passed |
+| 4   | Fill an event to capacity and register another attendee: enters waitlist with correct position                     | Passed |
+| 5   | Scan a waitlisted attendee's QR code: check-in rejected with waitlist status                                       | Passed |
+| 6   | Cancel a confirmed registration: one spot becomes available                                                        | Passed |
+| 7   | First waitlisted attendee is promoted automatically and receives notification                                      | Passed |
+| 8   | Cancelling a checked-in registration is blocked                                                                    | Passed |
+| 9   | Undo check-in as Organizer: returns to eligible state and action is recorded                                       | Passed |
+| 10  | Compare dashboard metrics against attendee list; export attendee CSV and verify in Excel (headers, encoding, data) | Passed |
 
 ### Level 3
-| # | Check | Result |
-|---|---|---|
-| 1 | Camera scan from another phone: correct result, then ready for next | Passed |
-| 2 | Two browsers take the last spot at once: only one gets it | Passed |
-| 3 | Two devices check in one ticket at once: only one "Checked in" | Passed |
-| 4 | Guessed or edited ticket code is never valid | Passed |
-| 5 | Registration and promotion emails arrive with QR or ticket link | Implemented but not manually verified |
-| 6 | Door staff cannot create or edit events; Organizer can | Passed |
-| 7 | Deployed link works on a phone over HTTPS, including camera | Passed |
+
+| #   | Check                                                                                                | Result |
+| --- | ---------------------------------------------------------------------------------------------------- | ------ |
+| 1   | Camera scan from another phone: correct result, then ready for next                                  | Passed |
+| 2   | Two browsers take the last spot at once: only one gets it                                            | Passed |
+| 3   | Two devices check in one ticket at once: only one "Checked in"                                       | Passed |
+| 4   | Guessed or edited ticket code is never valid                                                         | Passed |
+| 5   | Registration, waitlist, cancellation, and promotion emails arrive with working Retrieve Ticket links | Passed |
+| 6   | Door staff cannot create or edit events; Organizer can                                               | Passed |
+| 7   | Deployed link works on a phone over HTTPS, including camera                                          | Passed |
 
 ## Known limitations
 
 - **Temporary Render PostgreSQL plan:** The free Render PostgreSQL database expires on **January 5, 2027** unless upgraded or migrated to a persistent plan.
 - **In-memory rate limiting & email deduplication:** `InMemoryRateLimiter` and `NotificationService` deduplication (`ConcurrentHashMap`, 10,000-key cap) are single-instance in-memory and reset on JVM restart.
+- **Mailtrap Sandbox quota:** The current deployment uses Mailtrap Sandbox, which has monthly testing limits. Email delivery may be temporarily unavailable when the quota is exhausted.
 - **Render free-tier spin-down:** Free web services may incur a cold-start delay after inactivity.
 
 ## Deployment
