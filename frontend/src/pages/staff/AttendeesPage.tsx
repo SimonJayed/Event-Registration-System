@@ -85,6 +85,15 @@ export function AttendeesPage() {
     }
   }, [event.id, page, pageSize, search, statusFilter, reloadKey])
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((key) => key + 1)
+      }
+    }, 20000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   const registrations = data?.items ?? []
   const selectedSet = new Set(selectedIds)
   const selectedRows = registrations.filter((row) => selectedSet.has(row.id))

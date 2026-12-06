@@ -21,12 +21,14 @@ import { EventStatusBadge } from './staffShared'
 
 type BulkEventAction = 'PUBLISH' | 'CLOSE' | 'REOPEN'
 
+type StaffEventFilter = 'ALL' | StaffEvent['status'] | 'ONGOING' | 'ENDED'
+
 export function StaffDashboardPage() {
   const { staff } = useAuth()
   const isOrganizer = staff?.role === 'ORGANIZER'
   const [reloadKey, setReloadKey] = useState(0)
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState<'ALL' | StaffEvent['status']>('ALL')
+  const [statusFilter, setStatusFilter] = useState<StaffEventFilter>('ALL')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [response, setResponse] = useState<{
@@ -55,13 +57,15 @@ export function StaffDashboardPage() {
 
   useEffect(() => {
     let active = true
+    const isLifecycleFilter = statusFilter === 'ONGOING' || statusFilter === 'ENDED'
     const timer = window.setTimeout(() => {
       api.staff
         .eventsPaged({
           page,
           size: pageSize,
           search: search.trim(),
-          status: statusFilter,
+          status: isLifecycleFilter ? 'ALL' : statusFilter,
+          lifecycle: isLifecycleFilter ? statusFilter : 'ALL',
         })
         .then((result) => {
           if (active) {
@@ -84,6 +88,15 @@ export function StaffDashboardPage() {
       window.clearTimeout(timer)
     }
   }, [page, pageSize, requestKey, search, statusFilter])
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((key) => key + 1)
+      }
+    }, 20000)
+    return () => window.clearInterval(timer)
+  }, [])
 
   const selectedSet = new Set(selectedIds)
   const selectedEvents = events.filter((event) => selectedSet.has(event.id))
@@ -249,13 +262,15 @@ export function StaffDashboardPage() {
               className="field-control min-h-10 w-auto py-1.5 text-sm"
               id="staff-event-status-filter"
               onChange={(selectEvent) => {
-                setStatusFilter(selectEvent.target.value as 'ALL' | StaffEvent['status'])
+                setStatusFilter(selectEvent.target.value as StaffEventFilter)
                 setPage(1)
               }}
               value={statusFilter}
             >
               <option value="ALL">All statuses</option>
               <option value="PUBLISHED">Published</option>
+              <option value="ONGOING">Ongoing</option>
+              <option value="ENDED">Ended</option>
               <option value="DRAFT">Draft</option>
               <option value="CLOSED">Closed</option>
             </select>
@@ -414,7 +429,7 @@ export function StaffDashboardPage() {
                     Open event
                     <Icon name="arrow-right" size={16} />
                   </Link>
-                  {isOrganizer && event.status !== 'CLOSED' && (
+                  {isOrganizer && (
                     <button
                       className="button-secondary button-sm"
                       disabled={busyEventId === event.id}
@@ -538,7 +553,7 @@ export function StaffDashboardPage() {
                   const menuItems: KebabMenuItem[] = [
                     { label: 'Open', to: `/staff/events/${event.id}` },
                   ]
-                  if (isOrganizer && event.status !== 'CLOSED') {
+                  if (isOrganizer) {
                     menuItems.push({
                       label: 'Edit',
                       disabled: busyEventId === event.id,

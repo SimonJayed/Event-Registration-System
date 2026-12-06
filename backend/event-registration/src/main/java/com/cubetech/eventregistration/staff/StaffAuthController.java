@@ -4,6 +4,7 @@ import java.util.Map;
 
 import com.cubetech.eventregistration.common.error.ApiErrorResponse;
 import com.cubetech.eventregistration.config.StaffCsrfTokenRequestHandler;
+import com.cubetech.eventregistration.staff.dto.ChangePasswordRequest;
 import com.cubetech.eventregistration.staff.dto.CsrfTokenResponse;
 import com.cubetech.eventregistration.staff.dto.StaffLoginRequest;
 import com.cubetech.eventregistration.staff.dto.StaffProfileResponse;
@@ -35,18 +36,21 @@ public class StaffAuthController {
 	private final SecurityContextRepository securityContextRepository;
 	private final LogoutHandler logoutHandler;
 	private final StaffUserRepository staffUserRepository;
+	private final StaffUserService staffUserService;
 
 	public StaffAuthController(
 			AuthenticationManager authenticationManager,
 			SessionAuthenticationStrategy sessionAuthenticationStrategy,
 			SecurityContextRepository securityContextRepository,
 			LogoutHandler logoutHandler,
-			StaffUserRepository staffUserRepository) {
+			StaffUserRepository staffUserRepository,
+			StaffUserService staffUserService) {
 		this.authenticationManager = authenticationManager;
 		this.sessionAuthenticationStrategy = sessionAuthenticationStrategy;
 		this.securityContextRepository = securityContextRepository;
 		this.logoutHandler = logoutHandler;
 		this.staffUserRepository = staffUserRepository;
+		this.staffUserService = staffUserService;
 	}
 
 	@GetMapping("/api/auth/csrf")
@@ -90,6 +94,17 @@ public class StaffAuthController {
 		StaffUser staffUser = staffUserRepository.findByUsername(authentication.getName())
 				.orElseThrow(() -> new IllegalStateException("Authenticated staff account is unavailable."));
 		return StaffProfileResponse.from(staffUser);
+	}
+
+	@PostMapping("/api/auth/change-password")
+	public ResponseEntity<Void> changePassword(
+			@Valid @RequestBody ChangePasswordRequest request,
+			Authentication authentication) {
+		staffUserService.changeOwnPassword(
+				authentication.getName(),
+				request.currentPassword(),
+				request.newPassword());
+		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/api/auth/logout")

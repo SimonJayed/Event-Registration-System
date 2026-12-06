@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { api, ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
 import { BrandMark } from './BrandMark'
 import { Icon } from './Icons'
+import { Modal } from './Modal'
+import { PasswordInput } from './PasswordInput'
 import '../styles/Layouts.css'
 
 function SkipLink() {
@@ -121,6 +124,13 @@ export function StaffLayout() {
   const [signingOut, setSigningOut] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null)
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordError, setPasswordError] = useState<string | null>(null)
+  const [passwordNotice, setPasswordNotice] = useState<string | null>(null)
+  const [passwordSubmitting, setPasswordSubmitting] = useState(false)
   const mobileMenuOpen = openMenuPath === location.pathname
 
   useEffect(() => {
@@ -144,6 +154,52 @@ export function StaffLayout() {
       setError('You could not be signed out. Check your connection and try again.')
     } finally {
       setSigningOut(false)
+    }
+  }
+
+  function openPasswordModal() {
+    setOpenMenuPath(null)
+    setCurrentPassword('')
+    setNewPassword('')
+    setConfirmPassword('')
+    setPasswordError(null)
+    setPasswordNotice(null)
+    setPasswordModalOpen(true)
+  }
+
+  async function handlePasswordSubmit(event: FormEvent) {
+    event.preventDefault()
+    setPasswordError(null)
+    setPasswordNotice(null)
+
+    if (!currentPassword || !newPassword) {
+      setPasswordError('Enter your current password and a new password.')
+      return
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New password and confirmation do not match.')
+      return
+    }
+
+    setPasswordSubmitting(true)
+    try {
+      await api.auth.changePassword(currentPassword, newPassword)
+      setPasswordNotice('Password updated.')
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+    } catch (err) {
+      setPasswordError(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not update your password. Please try again.',
+      )
+    } finally {
+      setPasswordSubmitting(false)
     }
   }
 
@@ -189,6 +245,10 @@ export function StaffLayout() {
             </NavLink>
           </>
         )}
+        <Link className="staff-sidebar-link mt-2 border-t border-paper/15 pt-3" onClick={onNavigate} to="/events">
+          <Icon name="arrow-left" size={16} />
+          <span>Public events</span>
+        </Link>
       </>
     )
   }
@@ -198,7 +258,7 @@ export function StaffLayout() {
       <SkipLink />
       <aside className="staff-sidebar hidden md:flex" aria-label="Staff sidebar">
         <div className="staff-sidebar-brand">
-          <Link className="inline-flex items-center gap-2.5" to="/staff" aria-label="Staff dashboard">
+          <Link className="inline-flex items-center gap-2.5" to="/events" aria-label="View public events">
             <img
               alt=""
               aria-hidden="true"
@@ -228,8 +288,16 @@ export function StaffLayout() {
             )}
           </div>
           <button
-            aria-label="Sign out"
             className="staff-sidebar-signout mt-3"
+            onClick={openPasswordModal}
+            type="button"
+          >
+            <Icon name="lock" size={16} />
+            <span>Change password</span>
+          </button>
+          <button
+            aria-label="Sign out"
+            className="staff-sidebar-signout mt-2"
             onClick={() => void handleSignOut()}
             disabled={signingOut}
             type="button"
@@ -243,7 +311,7 @@ export function StaffLayout() {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="staff-mobile-header md:hidden">
           <div className="flex min-h-16 items-center justify-between gap-3 px-5">
-            <Link className="inline-flex min-w-0 items-center gap-2" to="/staff" aria-label="Staff dashboard">
+            <Link className="inline-flex min-w-0 items-center gap-2" to="/events" aria-label="View public events">
               <img
                 alt=""
                 aria-hidden="true"
@@ -286,18 +354,28 @@ export function StaffLayout() {
               <div className="flex flex-col gap-1">
                 {renderNavLinks(() => setOpenMenuPath(null))}
               </div>
-              <div className="mt-3 flex items-center justify-between gap-3 border-t border-paper/15 pt-3">
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-paper/15 pt-3">
                 <span className="truncate text-sm font-medium text-paper">{staff?.name}</span>
-                <button
-                  aria-label="Sign out"
-                  className="staff-mobile-menu-btn"
-                  onClick={() => void handleSignOut()}
-                  disabled={signingOut}
-                  type="button"
-                >
-                  <Icon name="logout" size={16} />
-                  <span>{signingOut ? 'Signing out' : 'Sign out'}</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    className="staff-mobile-menu-btn"
+                    onClick={openPasswordModal}
+                    type="button"
+                  >
+                    <Icon name="lock" size={16} />
+                    <span>Password</span>
+                  </button>
+                  <button
+                    aria-label="Sign out"
+                    className="staff-mobile-menu-btn"
+                    onClick={() => void handleSignOut()}
+                    disabled={signingOut}
+                    type="button"
+                  >
+                    <Icon name="logout" size={16} />
+                    <span>{signingOut ? 'Signing out' : 'Sign out'}</span>
+                  </button>
+                </div>
               </div>
             </nav>
           )}
@@ -312,6 +390,88 @@ export function StaffLayout() {
         )}
         <Outlet />
       </div>
+
+      <Modal
+        maxWidthClass="max-w-md"
+        open={passwordModalOpen}
+        onClose={() => {
+          if (!passwordSubmitting) setPasswordModalOpen(false)
+        }}
+        titleId="self-password-modal-title"
+      >
+        <div className="border-b border-line pb-4 pr-10">
+          <h2 className="text-xl font-bold text-ink" id="self-password-modal-title">
+            Change password
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            Verify your current password before setting a new one.
+          </p>
+        </div>
+        <form className="mt-5 grid gap-4" onSubmit={handlePasswordSubmit}>
+          {passwordError && (
+            <p className="notice notice-error" role="alert">
+              {passwordError}
+            </p>
+          )}
+          {passwordNotice && (
+            <p className="notice notice-success" role="status">
+              {passwordNotice}
+            </p>
+          )}
+          <div>
+            <label className="field-label" htmlFor="self-current-password">
+              Current password
+            </label>
+            <PasswordInput
+              id="self-current-password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              required
+            />
+          </div>
+          <div>
+            <label className="field-label" htmlFor="self-new-password">
+              New password
+            </label>
+            <PasswordInput
+              id="self-new-password"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              minLength={8}
+              required
+            />
+            <p className="field-help">At least 8 characters.</p>
+          </div>
+          <div>
+            <label className="field-label" htmlFor="self-confirm-password">
+              Confirm new password
+            </label>
+            <PasswordInput
+              id="self-confirm-password"
+              autoComplete="new-password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              minLength={8}
+              required
+            />
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button
+              className="btn btn-secondary"
+              type="button"
+              onClick={() => setPasswordModalOpen(false)}
+              disabled={passwordSubmitting}
+            >
+              Close
+            </button>
+            <button className="btn btn-primary" type="submit" disabled={passwordSubmitting}>
+              {passwordSubmitting ? 'Updating...' : 'Update password'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

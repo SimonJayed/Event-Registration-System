@@ -90,6 +90,15 @@ export function StaffMetricsDashboardPage() {
     }
   }, [reloadKey])
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((key) => key + 1)
+      }
+    }, 20000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   const totals = events.reduce(
     (acc, event) => {
       acc.capacity += event.capacity

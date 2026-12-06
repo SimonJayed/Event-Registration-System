@@ -175,7 +175,27 @@ export function StaffEventSelectPage({ target }: { target: 'check-in' | 'attende
             <h2 className="section-title mb-3" id="checkin-upcoming-heading">
               Upcoming
             </h2>
-            <div className="attendee-table-wrap">
+            <ul className="registration-cards sm:hidden">
+              {upcomingRows.map((event) => (
+                <li className="registration-card" key={event.id}>
+                  <div className="registration-card-head">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">{event.title}</p>
+                      <p className="mt-0.5 text-sm text-muted">{event.venue}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs font-medium text-muted">
+                    {formatDateTime(event.startsAt)}
+                  </p>
+                  <div className="mt-3 border-t border-line-soft pt-3">
+                    <Link className="button-secondary button-sm w-full" to={`/staff/events/${event.id}`}>
+                      Open check-in
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="attendee-table-wrap hidden sm:block">
               <table className="attendee-table">
                 <caption className="sr-only">Upcoming events for check-in</caption>
                 <thead>
@@ -211,7 +231,30 @@ export function StaffEventSelectPage({ target }: { target: 'check-in' | 'attende
             <h2 className="section-title mb-3" id="checkin-past-heading">
               Past
             </h2>
-            <div className="attendee-table-wrap">
+            <ul className="registration-cards sm:hidden">
+              {pastRows.map((event) => (
+                <li className="registration-card" key={event.id}>
+                  <div className="registration-card-head">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-ink">{event.title}</p>
+                      <p className="mt-0.5 text-sm text-muted">{event.venue}</p>
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs font-medium text-muted">
+                    {formatDateTime(event.startsAt)}
+                  </p>
+                  <div className="mt-3 border-t border-line-soft pt-3">
+                    <Link
+                      className="button-secondary button-sm w-full"
+                      to={`/staff/events/${event.id}/attendees`}
+                    >
+                      View attendance
+                    </Link>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="attendee-table-wrap hidden sm:block">
               <table className="attendee-table">
                 <caption className="sr-only">Past events</caption>
                 <thead>

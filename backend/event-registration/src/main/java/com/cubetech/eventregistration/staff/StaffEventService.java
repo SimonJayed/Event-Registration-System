@@ -1,5 +1,6 @@
 package com.cubetech.eventregistration.staff;
 
+import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -36,6 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class StaffEventService {
+
+	private static final DateTimeFormatter CSV_DATE_TIME_FORMATTER =
+			DateTimeFormatter.ofPattern("dd MMM yyyy, hh:mm a", Locale.ENGLISH);
 
 	private final EventRepository eventRepository;
 	private final RegistrationRepository registrationRepository;
@@ -74,10 +78,12 @@ public class StaffEventService {
 			int page,
 			int size,
 			String search,
-			EventStatus status) {
+			EventStatus status,
+			EventLifecycle lifecycle) {
 		String normalizedSearch = normalizeSearch(search);
 		List<StaffEventResponse> filtered = listEvents().stream()
 				.filter(event -> status == null || event.status() == status)
+				.filter(event -> lifecycle == null || event.lifecycle() == lifecycle)
 				.filter(event -> normalizedSearch == null
 						|| event.title().toLowerCase(Locale.ROOT).contains(normalizedSearch)
 						|| event.venue().toLowerCase(Locale.ROOT).contains(normalizedSearch))
@@ -121,8 +127,14 @@ public class StaffEventService {
 	public StaffEventResponse updateEvent(Long eventId, StaffEventRequest request) {
 		Event event = eventRepository.findByIdForUpdate(eventId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
-		if (event.getStatus() == EventStatus.CLOSED) {
-			throw new ApiException(HttpStatus.CONFLICT, "EVENT_CLOSED", "Closed events cannot be edited.");
+		boolean hasEnded = ApiTime.hasStartedInManila(event.getEndsAt());
+		if (hasEnded && (!request.startsAt().toInstant().equals(event.getStartsAt())
+				|| !request.endsAt().toInstant().equals(event.getEndsAt())
+				|| request.capacity() != event.getCapacity())) {
+			throw new ApiException(
+					HttpStatus.CONFLICT,
+					"ENDED_EVENT_LOCKED",
+					"Schedule and capacity cannot be changed after an event has ended.");
 		}
 
 		long activeCount = registrationRepository.countByEvent_IdAndStatusIn(
@@ -376,12 +388,14 @@ public class StaffEventService {
 		for (Registration registration : filterRegistrations(eventId, search)) {
 			String checkedInAt = registration.getCheckedInAt() == null
 					? ""
-					: ApiTime.inManila(registration.getCheckedInAt()).toString();
+					: ApiTime.inManila(registration.getCheckedInAt()).format(CSV_DATE_TIME_FORMATTER);
+			String registeredAt = ApiTime.inManila(registration.getRegisteredAt())
+					.format(CSV_DATE_TIME_FORMATTER);
 			csv.append(csvCell(registration.getTicketCode())).append(',')
 					.append(csvCell(registration.getFullName())).append(',')
 					.append(csvCell(registration.getEmail())).append(',')
-					.append(csvCell(registration.getMobile())).append(',')
-					.append(csvCell(ApiTime.inManila(registration.getRegisteredAt()).toString())).append(',')
+					.append(csvTextCell(registration.getMobile())).append(',')
+					.append(csvCell(registeredAt)).append(',')
 					.append(csvCell(registration.getStatus().name())).append(',')
 					.append(csvCell(checkedInAt)).append('\n');
 		}
@@ -432,6 +446,14 @@ public class StaffEventService {
 				noShowCount,
 				event.getStatus(),
 				EventLifecycle.of(event.getStatus(), event.getStartsAt(), event.getEndsAt()));
+	}
+
+	private static String csvTextCell(String value) {
+		if (value == null || value.isEmpty()) {
+			return "";
+		}
+		String safe = value.replace("\"", "").replaceAll("[\\r\\n]", "");
+		return "\"=\"\"" + safe + "\"\"\"";
 	}
 
 	private static String csvCell(String value) {

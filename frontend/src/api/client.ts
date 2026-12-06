@@ -240,6 +240,11 @@ export const api = {
       clearCsrfToken()
       await fetchCsrfToken(true)
     },
+    changePassword: (currentPassword: string, newPassword: string) =>
+      request<void>('/auth/change-password', {
+        method: 'POST',
+        body: { currentPassword, newPassword },
+      }),
   },
   staff: {
     events: () => request<StaffEvent[]>('/staff/events'),
@@ -248,6 +253,7 @@ export const api = {
       size: number
       search?: string
       status?: 'ALL' | EventStatus
+      lifecycle?: 'ALL' | 'DRAFT' | 'UPCOMING' | 'ONGOING' | 'CLOSED' | 'ENDED'
     }) => {
       const qs = new URLSearchParams({
         page: String(Math.max(0, params.page - 1)),
@@ -255,6 +261,7 @@ export const api = {
       })
       if (params.search?.trim()) qs.set('search', params.search.trim())
       if (params.status && params.status !== 'ALL') qs.set('status', params.status)
+      if (params.lifecycle && params.lifecycle !== 'ALL') qs.set('lifecycle', params.lifecycle)
       return request<PageResponse<StaffEvent>>(`/staff/events?${qs.toString()}`)
     },
     createEvent: (details: StaffEventInput) =>
@@ -342,6 +349,11 @@ export const api = {
         request<StaffUserAccount>(`/staff/users/${userId}`, {
           method: 'PATCH',
           body: input,
+        }),
+      resetPassword: (userId: number, newPassword: string) =>
+        request<void>(`/staff/users/${userId}/reset-password`, {
+          method: 'POST',
+          body: { newPassword },
         }),
       remove: (userId: number) =>
         request<void>(`/staff/users/${userId}`, { method: 'DELETE' }),

@@ -53,6 +53,7 @@ export function TicketPass({
 }: TicketPassProps) {
   const qrRef = useRef<SVGSVGElement>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
+  const [copiedQr, setCopiedQr] = useState(false)
   const [confirmingCancel, setConfirmingCancel] = useState(false)
   const meta = STATUS_META[ticket.status] ?? STATUS_META.CONFIRMED
   const showQr = ticket.status === 'CONFIRMED' || ticket.status === 'CHECKED_IN'
@@ -65,30 +66,90 @@ export function TicketPass({
   const canCancel =
     Boolean(onCancel) && (ticket.status === 'CONFIRMED' || ticket.status === 'WAITLISTED')
 
-  function downloadQr() {
-    const source = qrRef.current
-    if (!source) {
-      setDownloadError('The QR code is not ready to download.')
-      return
-    }
-
-    const svg = source.cloneNode(true)
-    if (!(svg instanceof SVGSVGElement)) {
-      setDownloadError('The QR code could not be prepared for download.')
-      return
-    }
-
-    svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
-    const blob = new Blob([new XMLSerializer().serializeToString(svg)], {
-      type: 'image/svg+xml;charset=utf-8',
+  function renderQrPngBlob(): Promise<Blob> {
+    return new Promise((resolve, reject) => {
+      const source = qrRef.current
+      if (!source) {
+        reject(new Error('The QR code is not ready.'))
+        return
+      }
+      const svg = source.cloneNode(true)
+      if (!(svg instanceof SVGSVGElement)) {
+        reject(new Error('The QR code could not be prepared.'))
+        return
+      }
+      svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+      const svgBlob = new Blob([new XMLSerializer().serializeToString(svg)], {
+        type: 'image/svg+xml;charset=utf-8',
+      })
+      const svgUrl = URL.createObjectURL(svgBlob)
+      const image = new Image()
+      image.onload = () => {
+        const size = 512
+        const canvas = document.createElement('canvas')
+        canvas.width = size
+        canvas.height = size
+        const ctx = canvas.getContext('2d')
+        if (!ctx) {
+          URL.revokeObjectURL(svgUrl)
+          reject(new Error('Canvas is unavailable.'))
+          return
+        }
+        ctx.fillStyle = '#FFFFFF'
+        ctx.fillRect(0, 0, size, size)
+        ctx.drawImage(image, 0, 0, size, size)
+        URL.revokeObjectURL(svgUrl)
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) {
+            reject(new Error('Could not encode QR image.'))
+            return
+          }
+          resolve(pngBlob)
+        }, 'image/png')
+      }
+      image.onerror = () => {
+        URL.revokeObjectURL(svgUrl)
+        reject(new Error('The QR code could not be rendered.'))
+      }
+      image.src = svgUrl
     })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${ticket.ticketCode}-qr.svg`
-    link.click()
-    URL.revokeObjectURL(url)
-    setDownloadError(null)
+  }
+
+  async function downloadQr() {
+    try {
+      const pngBlob = await renderQrPngBlob()
+      const url = URL.createObjectURL(pngBlob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${ticket.ticketCode}-qr.png`
+      link.click()
+      URL.revokeObjectURL(url)
+      setDownloadError(null)
+    } catch (cause) {
+      setDownloadError(
+        cause instanceof Error ? cause.message : 'The QR code could not be downloaded.',
+      )
+    }
+  }
+
+  async function copyQr() {
+    try {
+      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+        const pngBlob = await renderQrPngBlob()
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })])
+      } else if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(ticket.ticketCode)
+      } else {
+        throw new Error('Clipboard access is unavailable in this browser.')
+      }
+      setDownloadError(null)
+      setCopiedQr(true)
+      window.setTimeout(() => setCopiedQr(false), 2000)
+    } catch (cause) {
+      setDownloadError(
+        cause instanceof Error ? cause.message : 'The QR code could not be copied.',
+      )
+    }
   }
 
   return (
@@ -206,10 +267,16 @@ export function TicketPass({
               title={`QR code for ticket ${ticket.ticketCode}`}
             />
           </div>
-          <button className="button-secondary button-sm" onClick={downloadQr}>
-            <Icon name="download" size={16} />
-            Save QR code
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <button className="button-secondary button-sm" onClick={() => void downloadQr()} type="button">
+              <Icon name="download" size={16} />
+              Save QR PNG
+            </button>
+            <button className="button-secondary button-sm" onClick={() => void copyQr()} type="button">
+              <Icon name="copy" size={16} />
+              {copiedQr ? 'Copied' : 'Copy QR'}
+            </button>
+          </div>
           {downloadError && (
             <p className="max-w-52 text-center text-xs text-red" role="alert">
               {downloadError}

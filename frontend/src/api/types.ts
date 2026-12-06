@@ -68,7 +68,6 @@ export interface CreateStaffUserInput {
 export interface UpdateStaffUserInput {
   name: string
   role: StaffRole
-  password?: string
 }
 
 export interface StaffEvent {

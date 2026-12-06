@@ -82,7 +82,7 @@ export function StaffEventHeader({
         </div>
         {isOrganizer && (
           <div className="staff-event-actions shrink-0">
-            {event.status !== 'CLOSED' && !isEditingRoute && (
+            {!isEditingRoute && (
               onEditClick ? (
                 <button
                   aria-label="Edit event"

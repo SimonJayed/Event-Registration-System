@@ -3,6 +3,7 @@ package com.cubetech.eventregistration.staff;
 import java.util.List;
 
 import com.cubetech.eventregistration.staff.dto.CreateStaffUserRequest;
+import com.cubetech.eventregistration.staff.dto.ResetStaffPasswordRequest;
 import com.cubetech.eventregistration.staff.dto.StaffUserResponse;
 import com.cubetech.eventregistration.staff.dto.UpdateStaffUserRequest;
 import jakarta.validation.Valid;
@@ -46,6 +47,15 @@ public class StaffUserController {
 			@Valid @RequestBody UpdateStaffUserRequest request,
 			Authentication authentication) {
 		return staffUserService.updateUser(userId, request, authentication.getName());
+	}
+
+	@PostMapping("/{userId}/reset-password")
+	public ResponseEntity<Void> resetPassword(
+			@PathVariable Long userId,
+			@Valid @RequestBody ResetStaffPasswordRequest request,
+			Authentication authentication) {
+		staffUserService.resetPassword(userId, request.newPassword(), authentication.getName());
+		return ResponseEntity.noContent().build();
 	}
 
 	@DeleteMapping("/{userId}")

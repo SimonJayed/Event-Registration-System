@@ -61,7 +61,7 @@ class Level2SchemaAndCapacityIntegrationTests {
 	private JdbcTemplate jdbcTemplate;
 
 	@Test
-	void flywayV2MigrationAppliedAndClosedEventsAreExcludedFromPublicListing() throws Exception {
+	void flywayV2MigrationAppliedAndClosedEventsRemainVisibleInPublicListing() throws Exception {
 		Boolean v2Applied = jdbcTemplate.queryForObject(
 				"select success from flyway_schema_history where version = '2'",
 				Boolean.class);
@@ -78,10 +78,13 @@ class Level2SchemaAndCapacityIntegrationTests {
 
 		mockMvc.perform(get("/api/events"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$[?(@.id == %d)]", closed.getId()).doesNotExist());
+				.andExpect(jsonPath("$[?(@.id == %d)].status", closed.getId()).value("CLOSED"))
+				.andExpect(jsonPath("$[?(@.id == %d)].lifecycle", closed.getId()).value("CLOSED"));
 
 		mockMvc.perform(get("/api/events/{eventId}", closed.getId()))
-				.andExpect(status().isNotFound());
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.status").value("CLOSED"))
+				.andExpect(jsonPath("$.lifecycle").value("CLOSED"));
 	}
 
 	@Test

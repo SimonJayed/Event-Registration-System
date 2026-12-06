@@ -73,10 +73,41 @@ public class StaffUserService {
 					"You cannot remove your own organizer role while signed in.");
 		}
 		target.updateDetails(request.name().trim(), role);
-		if (request.password() != null && !request.password().isBlank()) {
-			target.updatePasswordHash(passwordEncoder.encode(request.password()));
-		}
 		return StaffUserResponse.from(staffUserRepository.save(target));
+	}
+
+	@Transactional
+	public void resetPassword(Long userId, String newPassword, String currentUsername) {
+		StaffUser target = staffUserRepository.findById(userId)
+				.orElseThrow(() -> new ApiException(
+						HttpStatus.NOT_FOUND,
+						"STAFF_NOT_FOUND",
+						"Staff member could not be found."));
+		if (target.getUsername().equals(currentUsername)) {
+			throw new ApiException(
+					HttpStatus.BAD_REQUEST,
+					"USE_CHANGE_PASSWORD",
+					"Use Change Password to update your own password.");
+		}
+		target.updatePasswordHash(passwordEncoder.encode(newPassword));
+		staffUserRepository.save(target);
+	}
+
+	@Transactional
+	public void changeOwnPassword(String username, String currentPassword, String newPassword) {
+		StaffUser user = staffUserRepository.findByUsername(username)
+				.orElseThrow(() -> new ApiException(
+						HttpStatus.NOT_FOUND,
+						"STAFF_NOT_FOUND",
+						"Staff account could not be found."));
+		if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+			throw new ApiException(
+					HttpStatus.BAD_REQUEST,
+					"INVALID_CURRENT_PASSWORD",
+					"Current password is incorrect.");
+		}
+		user.updatePasswordHash(passwordEncoder.encode(newPassword));
+		staffUserRepository.save(user);
 	}
 
 	@Transactional

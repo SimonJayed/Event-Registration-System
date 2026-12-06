@@ -105,6 +105,16 @@ describe('Cebu local-time (Asia/Manila) formatting and form conversion', () => {
       'Later',
       'Past events',
     ])
+    expect(publicSections.find((s) => s.id === 'later')?.events.map((e) => e.id)).toEqual([7, 4])
+
+    const pastClosed = {
+      id: 8,
+      status: 'CLOSED' as const,
+      startsAt: '2026-12-01T09:00:00+08:00',
+      endsAt: '2026-12-01T12:00:00+08:00',
+    }
+    expect(getEventLifecycle(pastClosed, now)).toBe('ENDED')
+    expect(groupPublicEvents([pastClosed], now).map((s) => s.title)).toEqual(['Past events'])
 
     const staffSections = groupStaffEvents(events, now)
     expect(staffSections.map((s) => s.title)).toEqual([
