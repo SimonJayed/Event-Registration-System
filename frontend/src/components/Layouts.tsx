@@ -117,7 +117,7 @@ export function PublicLayout() {
 }
 
 export function StaffLayout() {
-  const { staff, signOut } = useAuth()
+  const { staff, signOut, ensureSession } = useAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const { eventId } = useParams()
@@ -167,6 +167,8 @@ export function StaffLayout() {
     setPasswordModalOpen(true)
   }
 
+  const mustChangePassword = Boolean(staff?.passwordChangeRequired)
+
   async function handlePasswordSubmit(event: FormEvent) {
     event.preventDefault()
     setPasswordError(null)
@@ -188,10 +190,12 @@ export function StaffLayout() {
     setPasswordSubmitting(true)
     try {
       await api.auth.changePassword(currentPassword, newPassword)
+      await ensureSession(true)
       setPasswordNotice('Password updated.')
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
+      setPasswordModalOpen(false)
     } catch (err) {
       setPasswordError(
         err instanceof ApiError
@@ -393,18 +397,21 @@ export function StaffLayout() {
 
       <Modal
         maxWidthClass="max-w-md"
-        open={passwordModalOpen}
+        open={passwordModalOpen || mustChangePassword}
         onClose={() => {
-          if (!passwordSubmitting) setPasswordModalOpen(false)
+          if (!passwordSubmitting && !mustChangePassword) setPasswordModalOpen(false)
         }}
+        showCloseButton={!mustChangePassword}
         titleId="self-password-modal-title"
       >
         <div className="border-b border-line pb-4 pr-10">
           <h2 className="text-xl font-bold text-ink" id="self-password-modal-title">
-            Change password
+            {mustChangePassword ? 'Set a new password' : 'Change password'}
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Verify your current password before setting a new one.
+            {mustChangePassword
+              ? 'Your password was reset by an organizer. Enter your temporary password and choose a new password to continue.'
+              : 'Verify your current password before setting a new one.'}
           </p>
         </div>
         <form className="mt-5 grid gap-4" onSubmit={handlePasswordSubmit}>
@@ -442,7 +449,7 @@ export function StaffLayout() {
               minLength={8}
               required
             />
-            <p className="field-help">At least 8 characters.</p>
+            <p className="mt-1.5 text-xs text-muted">At least 8 characters.</p>
           </div>
           <div>
             <label className="field-label" htmlFor="self-confirm-password">
@@ -457,16 +464,27 @@ export function StaffLayout() {
               required
             />
           </div>
-          <div className="flex flex-wrap justify-end gap-2 pt-2">
-            <button
-              className="btn btn-secondary"
-              type="button"
-              onClick={() => setPasswordModalOpen(false)}
-              disabled={passwordSubmitting}
-            >
-              Close
-            </button>
-            <button className="btn btn-primary" type="submit" disabled={passwordSubmitting}>
+          <div className="mt-2 flex flex-wrap justify-end gap-2 border-t border-line pt-4">
+            {mustChangePassword ? (
+              <button
+                className="button-secondary button-sm"
+                type="button"
+                onClick={() => void handleSignOut()}
+                disabled={passwordSubmitting || signingOut}
+              >
+                Sign out
+              </button>
+            ) : (
+              <button
+                className="button-secondary button-sm"
+                type="button"
+                onClick={() => setPasswordModalOpen(false)}
+                disabled={passwordSubmitting}
+              >
+                Close
+              </button>
+            )}
+            <button className="button-primary button-sm" type="submit" disabled={passwordSubmitting}>
               {passwordSubmitting ? 'Updating...' : 'Update password'}
             </button>
           </div>

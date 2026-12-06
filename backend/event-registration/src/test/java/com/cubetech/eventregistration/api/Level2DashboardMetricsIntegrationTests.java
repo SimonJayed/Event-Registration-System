@@ -100,7 +100,7 @@ class Level2DashboardMetricsIntegrationTests {
 		assertEquals(1, futureNode.get("cancelledCount").asInt());
 		assertTrue(futureNode.get("noShowCount").isNull());
 
-		// Cancel confirmed & promote waiter -> confirmedCount=1, waitlistedCount=0, cancelledCount=2.
+		// Cancel confirmed -> auto-promotes waiter -> confirmedCount=1, waitlistedCount=0, cancelledCount=2.
 		Registration toCancel = registrationRepository.findAllByEvent_IdOrderByRegisteredAtDesc(futureEvent.getId())
 				.stream()
 				.filter(r -> r.getEmail().equals("f.conf@example.test"))
@@ -108,8 +108,6 @@ class Level2DashboardMetricsIntegrationTests {
 				.orElseThrow();
 		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/registrations/{regId}/cancel",
 						futureEvent.getId(), toCancel.getId())))
-				.andExpect(status().isOk());
-		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/waitlist/promote", futureEvent.getId())))
 				.andExpect(status().isOk());
 
 		JsonNode afterPromote = findEventNode(futureEvent.getId());

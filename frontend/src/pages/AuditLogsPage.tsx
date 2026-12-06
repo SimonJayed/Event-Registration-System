@@ -23,9 +23,27 @@ const ACTION_META: Record<AuditAction, { label: string; pillClass: string }> = {
   EVENT_CLOSED: { label: 'Event closed', pillClass: 'status-full' },
   EVENT_REOPENED: { label: 'Event reopened', pillClass: 'status-confirmed' },
   REGISTRATION_CANCELLED: { label: 'Registration cancelled', pillClass: 'status-danger' },
-  WAITLIST_PROMOTED: { label: 'Waitlist promoted', pillClass: 'status-confirmed' },
-  CHECK_IN_COMPLETED: { label: 'Checked in', pillClass: 'status-confirmed' },
+  WAITLIST_PROMOTED: { label: 'Registration promoted', pillClass: 'status-confirmed' },
+  CHECK_IN_COMPLETED: { label: 'Attendee checked in', pillClass: 'status-confirmed' },
   CHECK_IN_UNDONE: { label: 'Check-in undone', pillClass: 'status-full' },
+  STAFF_PASSWORD_RESET: { label: 'Password reset', pillClass: 'status-full' },
+}
+
+function parseAuditDetails(details: string) {
+  const transitionMatch = details.match(/\s+\[([^\]]+)\]$/)
+  const transition = transitionMatch ? transitionMatch[1].replace(' -> ', ' \u2192 ') : null
+  const withoutTransition = transitionMatch
+    ? details.slice(0, transitionMatch.index)
+    : details
+  const separatorIndex = withoutTransition.indexOf(' \u2014 ')
+  if (separatorIndex === -1) {
+    return { headline: withoutTransition, eventTitle: null, transition }
+  }
+  return {
+    headline: withoutTransition.slice(0, separatorIndex),
+    eventTitle: withoutTransition.slice(separatorIndex + 3),
+    transition,
+  }
 }
 
 function formatAuditTimeOnly(value: string) {
@@ -234,21 +252,32 @@ export function AuditLogsContent({
         open={selectedEntry !== null}
         titleId="audit-entry-detail-title"
       >
-        {selectedEntry && (
-          <div>
-            <div className="border-b border-line pb-4 pr-10">
-              <span
-                className={`status-pill ${ACTION_META[selectedEntry.action].pillClass}`}
-              >
-                {ACTION_META[selectedEntry.action].label}
-              </span>
-              <h2
-                className="mt-2.5 text-xl font-bold text-ink"
-                id="audit-entry-detail-title"
-              >
-                {selectedEntry.details}
-              </h2>
-            </div>
+        {selectedEntry &&
+          (() => {
+            const parsed = parseAuditDetails(selectedEntry.details)
+            return (
+              <div>
+                <div className="border-b border-line pb-4 pr-10">
+                  <span
+                    className={`status-pill ${ACTION_META[selectedEntry.action].pillClass}`}
+                  >
+                    {ACTION_META[selectedEntry.action].label}
+                  </span>
+                  <h2
+                    className="mt-2.5 text-xl font-bold text-ink"
+                    id="audit-entry-detail-title"
+                  >
+                    {parsed.headline}
+                  </h2>
+                  {parsed.eventTitle && (
+                    <p className="mt-2 text-sm font-medium text-ink">{parsed.eventTitle}</p>
+                  )}
+                  {parsed.transition && (
+                    <p className="mt-1 text-xs font-semibold tracking-wide text-muted">
+                      {parsed.transition}
+                    </p>
+                  )}
+                </div>
             <dl className="divide-y divide-line text-sm">
               <div className="flex items-center justify-between gap-4 py-3.5">
                 <dt className="text-muted">When</dt>
@@ -264,19 +293,18 @@ export function AuditLogsContent({
               </div>
               <div className="flex items-center justify-between gap-4 py-3.5">
                 <dt className="text-muted">
-                  {selectedEntry.targetType === 'EVENT' ? 'Event ID' : 'Target ID'}
+                  {selectedEntry.targetType === 'EVENT'
+                    ? 'Event ID'
+                    : selectedEntry.targetType === 'REGISTRATION'
+                      ? 'Registration ID'
+                      : 'Staff ID'}
                 </dt>
                 <dd className="text-right font-semibold text-ink">
                   #{selectedEntry.targetId}
                 </dd>
               </div>
-              <div className="flex items-center justify-between gap-4 py-3.5">
-                <dt className="text-muted">Audit entry</dt>
-                <dd className="text-right font-semibold text-ink">
-                  #{selectedEntry.id}
-                </dd>
-              </div>
             </dl>
+            <p className="mt-1 text-xs text-muted">Audit entry #{selectedEntry.id}</p>
             <div className="mt-2 flex justify-end gap-2.5 border-t border-line pt-4">
               <button
                 className="button-secondary button-sm"
@@ -296,7 +324,8 @@ export function AuditLogsContent({
               )}
             </div>
           </div>
-        )}
+            )
+          })()}
       </Modal>
     </>
   )

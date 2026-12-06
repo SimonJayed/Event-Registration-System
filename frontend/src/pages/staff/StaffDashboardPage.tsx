@@ -586,6 +586,11 @@ export function StaffDashboardPage() {
                     })
                   }
 
+                  const percent =
+                    event.capacity > 0
+                      ? Math.min(100, Math.round((event.registeredCount / event.capacity) * 100))
+                      : 0
+
                   return (
                     <tr className={isSelected ? 'table-row-selected' : undefined} key={event.id}>
                       {isOrganizer && (
@@ -609,8 +614,13 @@ export function StaffDashboardPage() {
                       <td>
                         <EventStatusBadge event={event} />
                       </td>
-                      <td className="whitespace-nowrap">
-                        {event.registeredCount} / {event.capacity}
+                      <td className="min-w-28 whitespace-nowrap">
+                        <div>
+                          {event.registeredCount} / {event.capacity}
+                        </div>
+                        <div className="capacity-track mt-1.5" aria-hidden="true">
+                          <div className="capacity-fill" style={{ width: `${percent}%` }} />
+                        </div>
                       </td>
                       <td>{event.checkedInCount}</td>
                       <td>{event.waitlistedCount}</td>

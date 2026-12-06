@@ -268,7 +268,85 @@ class Level3RoleAuthorizationIntegrationTests {
 				.andExpect(jsonPath("$.items").isArray());
 	}
 
+	@Test
+	void organizerResetGeneratesSingleUseTempPasswordInvalidatesSessionsAndForcesChange() throws Exception {
+		BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
+		String orgUsername = "l3.org.reset." + UUID.randomUUID();
+		String doorUsername = "l3.door.reset." + UUID.randomUUID();
+		staffUserRepository.saveAndFlush(new StaffUser("Org Reset", orgUsername, encoder.encode(TEST_PASSWORD), "ORGANIZER"));
+		StaffUser doorUser = staffUserRepository.saveAndFlush(
+				new StaffUser("Door Reset", doorUsername, encoder.encode(TEST_PASSWORD), "DOOR_STAFF"));
+
+		MockHttpSession orgSession = loginAs(orgUsername);
+		MockHttpSession doorSession = loginAs(doorUsername);
+
+		// Door staff cannot reset passwords.
+		mockMvc.perform(withCsrf(post("/api/staff/users/{userId}/reset-password", doorUser.getId()), doorSession))
+				.andExpect(status().isForbidden());
+
+		// Organizer initiates reset -> receives single-use temporary password.
+		MvcResult resetResult = mockMvc.perform(
+						withCsrf(post("/api/staff/users/{userId}/reset-password", doorUser.getId()), orgSession))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.temporaryPassword").isString())
+				.andReturn();
+		String tempPassword = objectMapper.readTree(resetResult.getResponse().getContentAsString())
+				.get("temporaryPassword")
+				.asString();
+
+		// Existing door staff session is invalidated.
+		mockMvc.perform(get("/api/staff/events").session(doorSession))
+				.andExpect(status().isUnauthorized())
+				.andExpect(jsonPath("$.error").value("SESSION_EXPIRED"));
+
+		// Door staff signs in with temporary password -> passwordChangeRequired=true and staff APIs blocked.
+		MockHttpSession tempSession = loginWithPassword(doorUsername, tempPassword);
+		mockMvc.perform(get("/api/auth/me").session(tempSession))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.passwordChangeRequired").value(true));
+		mockMvc.perform(get("/api/staff/events").session(tempSession))
+				.andExpect(status().isForbidden())
+				.andExpect(jsonPath("$.error").value("PASSWORD_CHANGE_REQUIRED"));
+
+		// Door staff establishes a new password -> passwordChangeRequired cleared & staff APIs unlocked.
+		String finalPassword = "NewSecurePassword!123";
+		mockMvc.perform(withCsrf(post("/api/auth/change-password"), tempSession)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"currentPassword", tempPassword,
+								"newPassword", finalPassword))))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.passwordChangeRequired").value(false));
+
+		mockMvc.perform(get("/api/staff/events").session(tempSession))
+				.andExpect(status().isOk());
+
+		// Temporary password is now invalid.
+		MvcResult csrfResult = mockMvc.perform(get("/api/auth/csrf")).andReturn();
+		Cookie csrfCookie = csrfResult.getResponse().getCookie("XSRF-TOKEN");
+		String token = objectMapper.readTree(csrfResult.getResponse().getContentAsString()).get("token").asString();
+		mockMvc.perform(post("/api/auth/login")
+						.cookie(csrfCookie)
+						.header("X-XSRF-TOKEN", token)
+						.contentType(MediaType.APPLICATION_JSON)
+						.content(objectMapper.writeValueAsString(Map.of(
+								"username", doorUsername,
+								"password", tempPassword))))
+				.andExpect(status().isUnauthorized());
+
+		// Audit log recorded the reset.
+		mockMvc.perform(get("/api/staff/audit-logs?page=0&size=5&action=STAFF_PASSWORD_RESET").session(orgSession))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.items[0].action").value("STAFF_PASSWORD_RESET"))
+				.andExpect(jsonPath("$.items[0].targetType").value("STAFF_USER"))
+				.andExpect(jsonPath("$.items[0].targetId").value(doorUser.getId()));
+	}
+
 	private MockHttpSession loginAs(String username) throws Exception {
+		return loginWithPassword(username, TEST_PASSWORD);
+	}
+
+	private MockHttpSession loginWithPassword(String username, String password) throws Exception {
 		MvcResult csrfResult = mockMvc.perform(get("/api/auth/csrf"))
 				.andExpect(status().isOk())
 				.andReturn();
@@ -281,7 +359,7 @@ class Level3RoleAuthorizationIntegrationTests {
 						.contentType(MediaType.APPLICATION_JSON)
 						.content(objectMapper.writeValueAsString(Map.of(
 								"username", username,
-								"password", TEST_PASSWORD))))
+								"password", password))))
 				.andExpect(status().isOk())
 				.andReturn();
 

@@ -1,9 +1,11 @@
 package com.cubetech.eventregistration.staff;
 
+import java.time.Instant;
 import java.util.Map;
 
 import com.cubetech.eventregistration.common.error.ApiErrorResponse;
 import com.cubetech.eventregistration.config.StaffCsrfTokenRequestHandler;
+import com.cubetech.eventregistration.config.StaffSessionGuardFilter;
 import com.cubetech.eventregistration.staff.dto.ChangePasswordRequest;
 import com.cubetech.eventregistration.staff.dto.CsrfTokenResponse;
 import com.cubetech.eventregistration.staff.dto.StaffLoginRequest;
@@ -83,6 +85,9 @@ public class StaffAuthController {
 		securityContext.setAuthentication(authentication);
 		SecurityContextHolder.setContext(securityContext);
 		securityContextRepository.saveContext(securityContext, httpRequest, httpResponse);
+		httpRequest.getSession(true).setAttribute(
+				StaffSessionGuardFilter.SESSION_ISSUED_AT_ATTR,
+				Instant.now());
 
 		StaffUser staffUser = staffUserRepository.findByUsername(authentication.getName())
 				.orElseThrow(() -> new IllegalStateException("Authenticated staff account is unavailable."));
@@ -97,14 +102,19 @@ public class StaffAuthController {
 	}
 
 	@PostMapping("/api/auth/change-password")
-	public ResponseEntity<Void> changePassword(
+	public StaffProfileResponse changePassword(
 			@Valid @RequestBody ChangePasswordRequest request,
+			HttpServletRequest httpRequest,
 			Authentication authentication) {
-		staffUserService.changeOwnPassword(
+		StaffProfileResponse updated = staffUserService.changeOwnPassword(
 				authentication.getName(),
 				request.currentPassword(),
 				request.newPassword());
-		return ResponseEntity.noContent().build();
+		var session = httpRequest.getSession(false);
+		if (session != null) {
+			session.setAttribute(StaffSessionGuardFilter.SESSION_ISSUED_AT_ATTR, Instant.now());
+		}
+		return updated;
 	}
 
 	@PostMapping("/api/auth/logout")
