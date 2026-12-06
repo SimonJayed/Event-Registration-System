@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../../api/client'
-import type { StaffRole, StaffUserAccount } from '../../api/types'
+import type { ResetStaffPasswordResponse, StaffRole, StaffUserAccount } from '../../api/types'
 import { useAuth } from '../../auth/useAuth'
 import { Icon } from '../../components/Icons'
 import { KebabMenu } from '../../components/KebabMenu'
@@ -53,7 +53,8 @@ export function StaffManagementPage() {
   const [deleteTarget, setDeleteTarget] = useState<StaffUserAccount | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [resetTarget, setResetTarget] = useState<StaffUserAccount | null>(null)
-  const [resetPassword, setResetPassword] = useState('')
+  const [resetResult, setResetResult] = useState<ResetStaffPasswordResponse | null>(null)
+  const [copiedTempPassword, setCopiedTempPassword] = useState(false)
   const [resetError, setResetError] = useState<string | null>(null)
   const [resetting, setResetting] = useState(false)
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
@@ -146,30 +147,43 @@ export function StaffManagementPage() {
 
   function openResetModal(member: StaffUserAccount) {
     setResetTarget(member)
-    setResetPassword('')
+    setResetResult(null)
+    setCopiedTempPassword(false)
     setResetError(null)
   }
 
-  async function handleResetPassword(event: FormEvent) {
-    event.preventDefault()
+  function closeResetModal() {
+    if (resetting) return
+    setResetTarget(null)
+    setResetResult(null)
+    setCopiedTempPassword(false)
+    setResetError(null)
+  }
+
+  async function handleResetPassword() {
     if (!resetTarget) return
     setResetError(null)
-    if (resetPassword.length < 8) {
-      setResetError('New password must be at least 8 characters.')
-      return
-    }
     setResetting(true)
     setActionSuccess(null)
     setActionError(null)
     try {
-      await api.staff.users.resetPassword(resetTarget.id, resetPassword)
-      setActionSuccess(`Reset password for ${resetTarget.name}.`)
-      setResetTarget(null)
-      setResetPassword('')
+      const result = await api.staff.users.resetPassword(resetTarget.id)
+      setResetResult(result)
+      setActionSuccess(`Generated a one-time temporary password for ${resetTarget.name}.`)
     } catch (cause: unknown) {
       setResetError(messageFrom(cause, 'Password could not be reset.'))
     } finally {
       setResetting(false)
+    }
+  }
+
+  async function handleCopyTempPassword() {
+    if (!resetResult) return
+    try {
+      await navigator.clipboard.writeText(resetResult.temporaryPassword)
+      setCopiedTempPassword(true)
+    } catch {
+      setCopiedTempPassword(false)
     }
   }
 
@@ -491,6 +505,7 @@ export function StaffManagementPage() {
                 Password
               </label>
               <PasswordInput
+                autoComplete="new-password"
                 className="mt-1"
                 id="staff-password-input"
                 minLength={8}
@@ -559,9 +574,7 @@ export function StaffManagementPage() {
 
       <Modal
         maxWidthClass="max-w-md"
-        onClose={() => {
-          if (!resetting) setResetTarget(null)
-        }}
+        onClose={closeResetModal}
         open={resetTarget !== null}
         titleId="staff-reset-modal-title"
       >
@@ -571,39 +584,75 @@ export function StaffManagementPage() {
               Reset password for {resetTarget.name}
             </h2>
             <p className="mt-1 text-sm text-muted">{resetTarget.username}</p>
-            <form className="mt-4 space-y-4" onSubmit={(e) => void handleResetPassword(e)}>
-              {resetError && <Notice tone="error">{resetError}</Notice>}
-              <div>
-                <label className="field-label" htmlFor="staff-reset-password-input">
-                  New password
-                </label>
-                <PasswordInput
-                  className="mt-1"
-                  id="staff-reset-password-input"
-                  minLength={8}
-                  onChange={(e) => setResetPassword(e.target.value)}
-                  placeholder="At least 8 characters"
-                  required
-                  value={resetPassword}
-                />
-                <p className="mt-1.5 text-xs text-muted">
-                  Share the temporary password securely with this staff member.
+            {resetError && (
+              <div className="mt-4">
+                <Notice tone="error">{resetError}</Notice>
+              </div>
+            )}
+            {resetResult ? (
+              <div className="mt-4 space-y-4">
+                <Notice tone="success">
+                  Temporary password generated. This is shown only once and will not be displayed again.
+                </Notice>
+                <div className="rounded-xl border border-line bg-surface p-3.5">
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted">
+                    One-time temporary password
+                  </p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <code className="code-text break-all text-base font-semibold text-ink">
+                      {resetResult.temporaryPassword}
+                    </code>
+                    <button
+                      className="button-secondary button-sm shrink-0"
+                      onClick={() => void handleCopyTempPassword()}
+                      type="button"
+                    >
+                      <Icon name="copy" size={14} />
+                      {copiedTempPassword ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs leading-5 text-muted">
+                  Send this temporary password to {resetResult.name} through a private channel. Existing
+                  sessions were invalidated, and they will be required to set a new password upon sign-in.
                 </p>
+                <div className="flex justify-end pt-2">
+                  <button
+                    className="button-primary button-sm"
+                    onClick={closeResetModal}
+                    type="button"
+                  >
+                    Done
+                  </button>
+                </div>
               </div>
-              <div className="mt-6 flex justify-end gap-2">
-                <button
-                  className="button-secondary button-sm"
-                  disabled={resetting}
-                  onClick={() => setResetTarget(null)}
-                  type="button"
-                >
-                  Cancel
-                </button>
-                <button className="button-primary button-sm" disabled={resetting} type="submit">
-                  {resetting ? 'Resetting' : 'Reset password'}
-                </button>
+            ) : (
+              <div className="mt-4 space-y-4">
+                <p className="text-sm leading-6 text-muted">
+                  Generate a random, single-use temporary password for this account. Their active
+                  sessions will be signed out immediately, and they must choose a new password on next
+                  sign-in.
+                </p>
+                <div className="mt-6 flex justify-end gap-2">
+                  <button
+                    className="button-secondary button-sm"
+                    disabled={resetting}
+                    onClick={closeResetModal}
+                    type="button"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    className="button-primary button-sm"
+                    disabled={resetting}
+                    onClick={() => void handleResetPassword()}
+                    type="button"
+                  >
+                    {resetting ? 'Generating' : 'Generate temporary password'}
+                  </button>
+                </div>
               </div>
-            </form>
+            )}
           </div>
         )}
       </Modal>

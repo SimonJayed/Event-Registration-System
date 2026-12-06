@@ -507,6 +507,7 @@ export function AttendeesPage() {
                       confirmUndoCode={confirmUndoCode}
                       eventIsToday={eventIsToday}
                       isOrganizer={isOrganizer}
+                      mobile
                       onCancelRegistration={handleCancelRegistration}
                       onCheckIn={handleRowCheckIn}
                       onConfirmCancel={setConfirmCancelId}
@@ -674,6 +675,7 @@ interface RegistrationRowActionsProps {
   busyAction: boolean
   isOrganizer: boolean
   eventIsToday: boolean
+  mobile?: boolean
   confirmUndoCode: string | null
   confirmCancelId: number | null
   onConfirmUndo: (ticketCode: string | null) => void
@@ -688,6 +690,7 @@ function RegistrationRowActions({
   busyAction,
   isOrganizer,
   eventIsToday,
+  mobile = false,
   confirmUndoCode,
   confirmCancelId,
   onConfirmUndo,
@@ -700,7 +703,7 @@ function RegistrationRowActions({
     if (!isOrganizer) return null
     if (confirmUndoCode === registration.ticketCode) {
       return (
-        <div className="row-actions justify-end">
+        <div className={mobile ? 'row-actions' : 'row-actions justify-end'}>
           <button
             className="row-action row-action-danger"
             disabled={busyAction}
@@ -716,6 +719,23 @@ function RegistrationRowActions({
             type="button"
           >
             Keep check-in
+          </button>
+        </div>
+      )
+    }
+    if (mobile) {
+      return (
+        <div className="row-actions">
+          <button
+            className="button-secondary button-sm"
+            disabled={busyAction}
+            onClick={() => {
+              onConfirmCancel(null)
+              onConfirmUndo(registration.ticketCode)
+            }}
+            type="button"
+          >
+            Undo check-in
           </button>
         </div>
       )
@@ -746,7 +766,7 @@ function RegistrationRowActions({
     }
     if (isOrganizer && confirmCancelId === registration.id) {
       return (
-        <div className="row-actions justify-end">
+        <div className={mobile ? 'row-actions' : 'row-actions justify-end'}>
           <button
             className="row-action row-action-danger"
             disabled={busyAction}
@@ -763,6 +783,36 @@ function RegistrationRowActions({
           >
             Keep
           </button>
+        </div>
+      )
+    }
+
+    if (mobile) {
+      return (
+        <div className="row-actions">
+          {registration.status === 'CONFIRMED' && eventIsToday && (
+            <button
+              className="button-primary button-sm"
+              disabled={busyAction}
+              onClick={() => void onCheckIn(registration.ticketCode, registration.fullName)}
+              type="button"
+            >
+              Check in
+            </button>
+          )}
+          {isOrganizer && (
+            <button
+              className="button-secondary button-sm text-danger"
+              disabled={busyAction}
+              onClick={() => {
+                onConfirmUndo(null)
+                onConfirmCancel(registration.id)
+              }}
+              type="button"
+            >
+              Cancel registration
+            </button>
+          )}
         </div>
       )
     }

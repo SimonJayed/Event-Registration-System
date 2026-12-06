@@ -258,6 +258,9 @@ export function EventsPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'full'>('all')
+  const [whenFilter, setWhenFilter] = useState<
+    'all' | 'ongoing' | 'today' | 'this-week' | 'later' | 'past'
+  >('all')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(6)
   const [response, setResponse] = useState<{
@@ -271,8 +274,10 @@ export function EventsPage() {
   const events = pageData?.items ?? []
   const loading = currentResponse === null
   const error = currentResponse?.error ?? null
-  const hasFilter = statusFilter !== 'all' || Boolean(search.trim())
-  const groupedSections = groupPublicEvents(events)
+  const hasFilter = statusFilter !== 'all' || whenFilter !== 'all' || Boolean(search.trim())
+  const groupedSections = groupPublicEvents(events).filter(
+    (section) => whenFilter === 'all' || section.id === whenFilter,
+  )
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -355,26 +360,74 @@ export function EventsPage() {
           </div>
           <p className="mt-2.5 text-xs text-muted">Times shown in Cebu time (UTC+8)</p>
         </div>
-        <label className="search-field w-full sm:w-72">
-          <Icon name="search" width={17} height={17} />
-          <span className="sr-only">Search events</span>
-          <input
-            onChange={(inputEvent) => {
-              setSearch(inputEvent.target.value)
-              setPage(1)
-            }}
-            placeholder="Search by title or venue"
-            type="search"
-            value={search}
-          />
-        </label>
+        <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">
+          <label className="search-field relative w-auto px-0" htmlFor="public-events-when-filter">
+            <Icon
+              name="calendar"
+              size={16}
+              className="pointer-events-none absolute left-3 shrink-0 text-muted"
+            />
+            <span className="sr-only">Filter events by time</span>
+            <select
+              className="min-h-10 w-full cursor-pointer rounded-xl bg-transparent pl-9 pr-3 text-sm font-medium text-ink focus:outline-none"
+              id="public-events-when-filter"
+              onChange={(selectEvent) => {
+                setWhenFilter(
+                  selectEvent.target.value as
+                    | 'all'
+                    | 'ongoing'
+                    | 'today'
+                    | 'this-week'
+                    | 'later'
+                    | 'past',
+                )
+                setPage(1)
+              }}
+              value={whenFilter}
+            >
+              <option value="all">Any time</option>
+              <option value="ongoing">Happening now</option>
+              <option value="today">Today</option>
+              <option value="this-week">This week</option>
+              <option value="later">Later</option>
+              <option value="past">Past events</option>
+            </select>
+          </label>
+          <label className="search-field w-full sm:w-72">
+            <Icon name="search" width={17} height={17} />
+            <span className="sr-only">Search events</span>
+            <input
+              onChange={(inputEvent) => {
+                setSearch(inputEvent.target.value)
+                setPage(1)
+              }}
+              placeholder="Search by title or venue"
+              type="search"
+              value={search}
+            />
+          </label>
+          {hasFilter && (
+            <button
+              className="button-secondary button-sm"
+              onClick={() => {
+                setSearch('')
+                setStatusFilter('all')
+                setWhenFilter('all')
+                setPage(1)
+              }}
+              type="button"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
       </div>
 
       {loading && <SkeletonList message="Loading upcoming events" />}
       {!loading && error && (
         <ErrorState message={error} onRetry={() => setReloadKey((key) => key + 1)} />
       )}
-      {!loading && !error && events.length === 0 && !hasFilter && (
+      {!loading && !error && groupedSections.length === 0 && !hasFilter && (
         <EmptyState
           title="No upcoming events"
           message="There are no published events to register for right now. Check back later."
@@ -388,21 +441,22 @@ export function EventsPage() {
           }
         />
       )}
-      {!loading && !error && events.length === 0 && hasFilter && (
+      {!loading && !error && groupedSections.length === 0 && hasFilter && (
         <EmptyState
-          title="No matching events"
-          message="Try clearing the search or switching the availability filter."
+          title="No events match"
+          message="Try clearing the search or switching the availability and time filters."
           action={
             <button
               className="button-secondary"
               onClick={() => {
                 setSearch('')
                 setStatusFilter('all')
+                setWhenFilter('all')
                 setPage(1)
               }}
               type="button"
             >
-              Reset filters
+              Clear filters
             </button>
           }
         />

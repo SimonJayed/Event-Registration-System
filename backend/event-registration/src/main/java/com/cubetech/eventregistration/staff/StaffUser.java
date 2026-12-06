@@ -35,6 +35,12 @@ public class StaffUser {
 	@Column(name = "role", nullable = false, length = 30)
 	private String role;
 
+	@Column(name = "password_change_required", nullable = false)
+	private boolean passwordChangeRequired;
+
+	@Column(name = "password_updated_at")
+	private Instant passwordUpdatedAt;
+
 	@CreationTimestamp
 	@Column(name = "created_at", nullable = false, updatable = false)
 	private Instant createdAt;
@@ -65,6 +71,14 @@ public class StaffUser {
 		return role;
 	}
 
+	public boolean isPasswordChangeRequired() {
+		return passwordChangeRequired;
+	}
+
+	public Instant getPasswordUpdatedAt() {
+		return passwordUpdatedAt;
+	}
+
 	public Instant getCreatedAt() {
 		return createdAt;
 	}
@@ -80,5 +94,17 @@ public class StaffUser {
 
 	public void updatePasswordHash(String passwordHash) {
 		this.passwordHash = passwordHash;
+	}
+
+	public void issueTemporaryPassword(String passwordHash, Instant updatedAt) {
+		this.passwordHash = passwordHash;
+		this.passwordChangeRequired = true;
+		this.passwordUpdatedAt = updatedAt;
+	}
+
+	public void completePasswordChange(String passwordHash, Instant updatedAt) {
+		this.passwordHash = passwordHash;
+		this.passwordChangeRequired = false;
+		this.passwordUpdatedAt = updatedAt;
 	}
 }

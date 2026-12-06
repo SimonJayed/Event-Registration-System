@@ -198,16 +198,13 @@ class Level3AuditLogIntegrationTests {
 						.content(objectMapper.writeValueAsString(Map.of("ticketCode", confirmedCode))))
 				.andExpect(status().isConflict());
 
-		// 7. REGISTRATION_CANCELLED
+		// 7 & 8. REGISTRATION_CANCELLED + automatic WAITLIST_PROMOTED
 		mockMvc.perform(withCsrf(
 						post("/api/staff/events/{eventId}/registrations/{regId}/cancel",
 								activeEvent.getId(), confirmed.getId()),
 						orgSession))
 				.andExpect(status().isOk());
 
-		// 8. WAITLIST_PROMOTED
-		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/waitlist/promote", activeEvent.getId()), orgSession))
-				.andExpect(status().isOk());
 		assertEquals(
 				RegistrationStatus.CONFIRMED,
 				registrationRepository.findById(waitlisted.getId()).orElseThrow().getStatus());

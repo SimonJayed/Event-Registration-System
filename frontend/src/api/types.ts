@@ -48,6 +48,14 @@ export interface StaffProfile {
   name: string
   username: string
   role: StaffRole
+  passwordChangeRequired?: boolean
+}
+
+export interface ResetStaffPasswordResponse {
+  userId: number
+  username: string
+  name: string
+  temporaryPassword: string
 }
 
 export interface StaffUserAccount {
@@ -144,8 +152,9 @@ export type AuditAction =
   | 'WAITLIST_PROMOTED'
   | 'CHECK_IN_COMPLETED'
   | 'CHECK_IN_UNDONE'
+  | 'STAFF_PASSWORD_RESET'
 
-export type AuditTargetType = 'EVENT' | 'REGISTRATION'
+export type AuditTargetType = 'EVENT' | 'REGISTRATION' | 'STAFF_USER'
 
 export interface AuditLog {
   id: number

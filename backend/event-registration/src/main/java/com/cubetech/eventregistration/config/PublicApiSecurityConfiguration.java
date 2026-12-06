@@ -9,7 +9,9 @@ import com.cubetech.eventregistration.common.error.ApiErrorResponse;
 import com.cubetech.eventregistration.ratelimit.InMemoryRateLimiter;
 import com.cubetech.eventregistration.ratelimit.RateLimitFilter;
 import com.cubetech.eventregistration.ratelimit.RateLimitProperties;
+import com.cubetech.eventregistration.staff.StaffUserRepository;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -134,11 +136,15 @@ public class PublicApiSecurityConfiguration {
 			CorsConfigurationSource corsConfigurationSource,
 			RateLimitProperties rateLimitProperties,
 			InMemoryRateLimiter inMemoryRateLimiter,
+			StaffUserRepository staffUserRepository,
 			ObjectMapper objectMapper) throws Exception {
 		RateLimitFilter rateLimitFilter = new RateLimitFilter(rateLimitProperties, inMemoryRateLimiter, objectMapper);
+		StaffSessionGuardFilter staffSessionGuardFilter =
+				new StaffSessionGuardFilter(staffUserRepository, objectMapper);
 		return http
 				.cors(cors -> cors.configurationSource(corsConfigurationSource))
 				.addFilterAfter(rateLimitFilter, CsrfFilter.class)
+				.addFilterAfter(staffSessionGuardFilter, AuthorizationFilter.class)
 				.csrf(csrf -> csrf
 						.csrfTokenRepository(csrfTokenRepository)
 						.csrfTokenRequestHandler(new StaffCsrfTokenRequestHandler()))

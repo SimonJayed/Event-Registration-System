@@ -175,12 +175,11 @@ class Level3EmailNotificationIntegrationTests {
 		// 4. Attendee cancellation (frees slot -> auto-promotes waiterOne)
 		ticketService.cancel(new TicketLookupRequest(confirmed.ticketCode(), "confirmed.user@example.test", null));
 
-		// 5. Staff cancellation on waiterOne (now confirmed) and manual promotion of waiterTwo
+		// 5. Staff cancellation on waiterOne (now confirmed) auto-promotes waiterTwo
 		SecurityContextHolder.getContext().setAuthentication(
 				UsernamePasswordAuthenticationToken.authenticated(staffUsername, "n/a", List.of()));
 		Long waiterOneId = registrationRepository.findByTicketCode(waiterOne.ticketCode()).orElseThrow().getId();
 		staffEventService.cancelRegistration(event.getId(), waiterOneId);
-		staffEventService.promoteNextWaitlisted(event.getId());
 
 		mockServer.verify();
 		assertEquals(7, capturedBodies.size());

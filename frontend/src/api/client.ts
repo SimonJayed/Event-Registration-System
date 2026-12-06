@@ -9,6 +9,7 @@ import type {
   EventStatus,
   PageResponse,
   RegistrationStatus,
+  ResetStaffPasswordResponse,
   StaffEvent,
   StaffEventInput,
   StaffProfile,
@@ -241,7 +242,7 @@ export const api = {
       await fetchCsrfToken(true)
     },
     changePassword: (currentPassword: string, newPassword: string) =>
-      request<void>('/auth/change-password', {
+      request<StaffProfile>('/auth/change-password', {
         method: 'POST',
         body: { currentPassword, newPassword },
       }),
@@ -350,10 +351,9 @@ export const api = {
           method: 'PATCH',
           body: input,
         }),
-      resetPassword: (userId: number, newPassword: string) =>
-        request<void>(`/staff/users/${userId}/reset-password`, {
+      resetPassword: (userId: number) =>
+        request<ResetStaffPasswordResponse>(`/staff/users/${userId}/reset-password`, {
           method: 'POST',
-          body: { newPassword },
         }),
       remove: (userId: number) =>
         request<void>(`/staff/users/${userId}`, { method: 'DELETE' }),

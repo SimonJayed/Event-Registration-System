@@ -310,7 +310,7 @@ public class StaffEventService {
 
 	@Transactional
 	public StaffRegistrationResponse cancelRegistration(Long eventId, Long registrationId) {
-		eventRepository.findByIdForUpdate(eventId)
+		Event event = eventRepository.findByIdForUpdate(eventId)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
 		Registration registration = registrationRepository.findByIdAndEvent_Id(registrationId, eventId)
 				.orElseThrow(() -> new ApiException(
@@ -332,15 +332,50 @@ public class StaffEventService {
 		}
 
 		RegistrationStatus previousStatus = registration.getStatus();
+		boolean freesCapacitySlot = previousStatus == RegistrationStatus.CONFIRMED;
 		registration.cancel();
 		Registration saved = registrationRepository.saveAndFlush(registration);
 		auditLogService.record(
 				AuditAction.REGISTRATION_CANCELLED,
 				AuditTargetType.REGISTRATION,
 				saved.getId(),
-				"Cancelled registration #" + saved.getId() + " for event #" + eventId + " (was " + previousStatus + ")");
+				"Cancelled registration for "
+						+ saved.getFullName()
+						+ " — "
+						+ event.getTitle()
+						+ " ["
+						+ previousStatus
+						+ " -> CANCELLED]");
 		eventPublisher.publishEvent(
 				RegistrationNotificationEvent.of(saved, NotificationType.STAFF_CANCELLED, null));
+
+		if (freesCapacitySlot && event.getStatus() == EventStatus.PUBLISHED) {
+			long activeCount = registrationRepository.countByEvent_IdAndStatusIn(
+					eventId,
+					RegistrationStatus.CAPACITY_STATUSES);
+			if (activeCount < event.getCapacity()) {
+				registrationRepository
+						.findFirstByEvent_IdAndStatusOrderByRegisteredAtAscIdAsc(
+								eventId,
+								RegistrationStatus.WAITLISTED)
+						.ifPresent(waitlisted -> {
+							waitlisted.promoteFromWaitlist();
+							Registration promoted = registrationRepository.saveAndFlush(waitlisted);
+							auditLogService.record(
+									AuditAction.WAITLIST_PROMOTED,
+									AuditTargetType.REGISTRATION,
+									promoted.getId(),
+									"Auto-promoted "
+											+ promoted.getFullName()
+											+ " — "
+											+ event.getTitle()
+											+ " [WAITLISTED -> CONFIRMED]");
+							eventPublisher.publishEvent(
+									RegistrationNotificationEvent.of(promoted, NotificationType.PROMOTED, null));
+						});
+			}
+		}
+
 		return StaffRegistrationResponse.from(saved);
 	}
 
@@ -372,7 +407,11 @@ public class StaffEventService {
 				AuditAction.WAITLIST_PROMOTED,
 				AuditTargetType.REGISTRATION,
 				saved.getId(),
-				"Promoted waitlisted registration #" + saved.getId() + " for event #" + eventId);
+				"Promoted "
+						+ saved.getFullName()
+						+ " — "
+						+ event.getTitle()
+						+ " [WAITLISTED -> CONFIRMED]");
 		eventPublisher.publishEvent(
 				RegistrationNotificationEvent.of(saved, NotificationType.PROMOTED, null));
 		return StaffRegistrationResponse.from(saved);

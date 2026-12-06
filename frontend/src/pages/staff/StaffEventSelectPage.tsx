@@ -4,7 +4,6 @@ import { api } from '../../api/client'
 import type { EventLifecycle, PageResponse, StaffEvent } from '../../api/types'
 import { useAuth } from '../../auth/useAuth'
 import { Icon } from '../../components/Icons'
-import { KebabMenu } from '../../components/KebabMenu'
 import { PaginationBar } from '../../components/PaginationBar'
 import { EmptyState, ErrorState, SkeletonList } from '../../components/States'
 import { formatDateTime, getEventLifecycle, isEventDay } from '../../utils/DateTime'
@@ -22,7 +21,6 @@ export function StaffEventSelectPage({ target }: { target: 'check-in' | 'attende
   const [filter, setFilter] = useState<AttendeesFilter>('ALL')
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
-  const [selectedIds, setSelectedIds] = useState<number[]>([])
   const [allEvents, setAllEvents] = useState<StaffEvent[]>([])
   const [pagedResponse, setPagedResponse] = useState<{
     key: string
@@ -331,27 +329,6 @@ export function StaffEventSelectPage({ target }: { target: 'check-in' | 'attende
   const totalPages = pageData?.totalPages ?? 1
   const startIndex = totalItems === 0 ? 0 : (currentPage - 1) * pageSize + 1
   const endIndex = totalItems === 0 ? 0 : startIndex + events.length - 1
-  const visibleIds = new Set(events.map((event) => event.id))
-  const selectedEvents = events.filter((event) => selectedIds.includes(event.id))
-  const selectedSet = new Set(selectedEvents.map((event) => event.id))
-  const allOnPageSelected =
-    events.length > 0 && events.every((event) => selectedSet.has(event.id))
-
-  function toggleOne(eventId: number) {
-    setSelectedIds((current) =>
-      current.includes(eventId)
-        ? current.filter((id) => id !== eventId)
-        : [...current.filter((id) => visibleIds.has(id)), eventId],
-    )
-  }
-
-  function toggleAll() {
-    if (allOnPageSelected) {
-      setSelectedIds([])
-    } else {
-      setSelectedIds(events.map((event) => event.id))
-    }
-  }
 
   return (
     <main id="main-content" tabIndex={-1} className="staff-content-width flex-1 py-8 sm:py-10">
@@ -414,44 +391,6 @@ export function StaffEventSelectPage({ target }: { target: 'check-in' | 'attende
       )}
       {!loading && !error && events.length > 0 && (
         <>
-          {selectedEvents.length > 0 && (
-            <div className="bulk-bar mb-4" role="region" aria-label="Bulk attendee event actions">
-              <div className="flex items-center gap-3 text-sm font-medium text-ink">
-                <span>{selectedEvents.length} selected</span>
-                <button
-                  className="text-link text-xs"
-                  onClick={() => setSelectedIds([])}
-                  type="button"
-                >
-                  Clear
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                {selectedEvents.length === 1 && (
-                  <Link
-                    className="button-secondary button-sm"
-                    to={`/staff/events/${selectedEvents[0].id}/attendees`}
-                  >
-                    View attendees
-                  </Link>
-                )}
-                {isOrganizer && (
-                  <button
-                    className="button-secondary button-sm"
-                    onClick={() => {
-                      selectedEvents.forEach((ev) => {
-                        window.open(api.staff.exportRegistrationsUrl(ev.id, ''), '_blank', 'noopener')
-                      })
-                    }}
-                    type="button"
-                  >
-                    Export CSV ({selectedEvents.length})
-                  </button>
-                )}
-              </div>
-            </div>
-          )}
-
           <div className="registration-cards sm:hidden">
             {events.map((event) => (
               <article key={event.id} className="registration-card">
@@ -473,12 +412,20 @@ export function StaffEventSelectPage({ target }: { target: 'check-in' | 'attende
                   </div>
                   <div>
                     <dt>Waitlist</dt>
-                    <dd>{event.waitlistedCount}</dd>
+                    <dd>{event.waitlistedCount > 0 ? event.waitlistedCount : '—'}</dd>
                   </div>
                 </dl>
                 <div className="row-actions">
+                  {isOrganizer && (
+                    <a
+                      className="button-secondary button-sm"
+                      href={api.staff.exportRegistrationsUrl(event.id, '')}
+                    >
+                      Export CSV
+                    </a>
+                  )}
                   <Link
-                    className="row-action"
+                    className="button-primary button-sm"
                     to={`/staff/events/${event.id}/attendees`}
                   >
                     View attendees
@@ -494,62 +441,64 @@ export function StaffEventSelectPage({ target }: { target: 'check-in' | 'attende
               <caption className="sr-only">Events with attendee lists</caption>
               <thead>
                 <tr>
-                  <th scope="col" className="w-10">
-                    <input
-                      aria-label="Select all events on page"
-                      checked={allOnPageSelected}
-                      className="table-checkbox"
-                      onChange={toggleAll}
-                      type="checkbox"
-                    />
-                  </th>
                   <th scope="col">Event</th>
                   <th scope="col">Date</th>
                   <th scope="col">Status</th>
                   <th scope="col">Registered</th>
                   <th scope="col">Waitlist</th>
-                  <th scope="col" className="text-right">Actions</th>
+                  <th scope="col" className="text-right" />
                 </tr>
               </thead>
               <tbody>
                 {events.map((event) => {
-                  const isSelected = selectedSet.has(event.id)
+                  const percent =
+                    event.capacity > 0
+                      ? Math.min(100, Math.round((event.registeredCount / event.capacity) * 100))
+                      : 0
                   return (
-                    <tr className={isSelected ? 'table-row-selected' : undefined} key={event.id}>
-                      <td>
-                        <input
-                          aria-label={`Select ${event.title}`}
-                          checked={isSelected}
-                          className="table-checkbox"
-                          onChange={() => toggleOne(event.id)}
-                          type="checkbox"
-                        />
-                      </td>
+                    <tr key={event.id}>
                       <td>
                         <Link
-                          className="font-semibold text-ink hover:text-blue-primary"
+                          className="font-semibold text-ink underline-offset-2 hover:text-blue-primary hover:underline"
                           to={`/staff/events/${event.id}/attendees`}
                         >
                           {event.title}
                         </Link>
                         <span className="cell-sub">{event.venue}</span>
                       </td>
-                      <td className="whitespace-nowrap">{formatDateTime(event.startsAt)}</td>
+                      <td className="whitespace-nowrap text-muted">{formatDateTime(event.startsAt)}</td>
                       <td>
                         <EventStatusBadge event={event} />
                       </td>
-                      <td className="whitespace-nowrap">
-                        {event.registeredCount} / {event.capacity}
+                      <td className="min-w-28 whitespace-nowrap">
+                        <div>
+                          {event.registeredCount} / {event.capacity}
+                        </div>
+                        <div className="capacity-track mt-1.5" aria-hidden="true">
+                          <div className="capacity-fill" style={{ width: `${percent}%` }} />
+                        </div>
                       </td>
-                      <td>{event.waitlistedCount}</td>
+                      <td className="text-muted">
+                        {event.waitlistedCount > 0 ? event.waitlistedCount : '—'}
+                      </td>
                       <td className="text-right">
-                        <KebabMenu
-                          items={[
-                            { label: 'View attendees', to: `/staff/events/${event.id}/attendees` },
-                            { label: 'Open check-in', to: `/staff/events/${event.id}` },
-                          ]}
-                          label={`Actions for ${event.title}`}
-                        />
+                        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                          {isOrganizer && (
+                            <a
+                              className="button-secondary button-sm"
+                              href={api.staff.exportRegistrationsUrl(event.id, '')}
+                            >
+                              Export CSV
+                            </a>
+                          )}
+                          <Link
+                            className="button-primary button-sm"
+                            to={`/staff/events/${event.id}/attendees`}
+                          >
+                            View attendees
+                            <Icon name="arrow-right" size={14} />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   )

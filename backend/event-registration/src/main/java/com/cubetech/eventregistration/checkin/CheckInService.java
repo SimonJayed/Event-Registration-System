@@ -84,7 +84,11 @@ public class CheckInService {
 				AuditAction.CHECK_IN_COMPLETED,
 				AuditTargetType.REGISTRATION,
 				registration.getId(),
-				"Checked in registration #" + registration.getId() + " for event #" + eventId);
+				"Checked in "
+						+ registration.getFullName()
+						+ " — "
+						+ registration.getEvent().getTitle()
+						+ " [CONFIRMED -> CHECKED_IN]");
 		return new CheckInResponse(
 				CheckInResult.CHECKED_IN,
 				registration.getFullName(),
@@ -112,7 +116,11 @@ public class CheckInService {
 				AuditAction.CHECK_IN_UNDONE,
 				AuditTargetType.REGISTRATION,
 				saved.getId(),
-				"Undid check-in for registration #" + saved.getId() + " on event #" + eventId);
+				"Undid check-in for "
+						+ saved.getFullName()
+						+ " — "
+						+ saved.getEvent().getTitle()
+						+ " [CHECKED_IN -> CONFIRMED]");
 		return StaffRegistrationResponse.from(saved);
 	}
 

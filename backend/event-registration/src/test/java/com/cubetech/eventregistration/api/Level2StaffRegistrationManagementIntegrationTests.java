@@ -105,7 +105,7 @@ class Level2StaffRegistrationManagementIntegrationTests {
 		checkedIn.checkIn(Instant.now().truncatedTo(ChronoUnit.MICROS), staff);
 		registrationRepository.saveAndFlush(checkedIn);
 
-		// Cancel CONFIRMED frees capacity and does not auto-promote waitlisted.
+		// Cancel CONFIRMED frees capacity and auto-promotes waitlisted.
 		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/registrations/{regId}/cancel",
 						event.getId(), confirmed.getId())))
 				.andExpect(status().isOk())
@@ -113,12 +113,14 @@ class Level2StaffRegistrationManagementIntegrationTests {
 
 		mockMvc.perform(get("/api/events/{eventId}", event.getId()))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.registeredCount").value(1))
-				.andExpect(jsonPath("$.spotsLeft").value(1));
+				.andExpect(jsonPath("$.registeredCount").value(2))
+				.andExpect(jsonPath("$.spotsLeft").value(0));
 
 		assertEquals(
-				RegistrationStatus.WAITLISTED,
+				RegistrationStatus.CONFIRMED,
 				registrationRepository.findById(waitlisted.getId()).orElseThrow().getStatus());
+
+		Registration secondWaiter = createWaitlisted(event, "m16.w2@example.test");
 
 		// Repeated cancel on CANCELLED is rejected.
 		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/registrations/{regId}/cancel",
@@ -134,12 +136,12 @@ class Level2StaffRegistrationManagementIntegrationTests {
 
 		// Cancel wrong event registration is rejected.
 		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/registrations/{regId}/cancel",
-						otherEvent.getId(), waitlisted.getId())))
+						otherEvent.getId(), secondWaiter.getId())))
 				.andExpect(status().isNotFound());
 
 		// Cancel WAITLISTED succeeds.
 		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/registrations/{regId}/cancel",
-						event.getId(), waitlisted.getId())))
+						event.getId(), secondWaiter.getId())))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("CANCELLED"));
 	}
@@ -168,17 +170,14 @@ class Level2StaffRegistrationManagementIntegrationTests {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.error").value("EVENT_FULL"));
 
-		// Cancel confirmed to open 1 slot.
+		// Cancel confirmed to open 1 slot -> auto-promotes waiterOne (lower id on tied timestamp).
 		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/registrations/{regId}/cancel",
 						event.getId(), confirmed.getId())))
 				.andExpect(status().isOk());
 
-		// Promote next waiter promotes waiterOne (lower id on tied timestamp).
-		mockMvc.perform(withCsrf(post("/api/staff/events/{eventId}/waitlist/promote", event.getId())))
-				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.id").value(waiterOne.getId()))
-				.andExpect(jsonPath("$.status").value("CONFIRMED"));
-
+		assertEquals(
+				RegistrationStatus.CONFIRMED,
+				registrationRepository.findById(waiterOne.getId()).orElseThrow().getStatus());
 		assertEquals(
 				RegistrationStatus.WAITLISTED,
 				registrationRepository.findById(waiterTwo.getId()).orElseThrow().getStatus());
