@@ -54,6 +54,7 @@ import org.springframework.web.client.RestClient;
 @SpringBootTest
 @TestPropertySource(properties = {
 		"app.mail.enabled=true",
+		"app.mail.async=false",
 		"app.mail.api-token=test-integration-token",
 		"app.mail.sender-email=no-reply@avante.test",
 		"app.mail.sender-name=avante",

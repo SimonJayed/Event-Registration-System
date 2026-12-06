@@ -8,7 +8,7 @@ A web app for free, in-person community and tech events: registration, QR ticket
 
 | | |
 |---|---|
-| **Level** | **Level 3 (Implemented).** Level 1 manual checks passed; Level 2 event management, waitlist entry, confirmed cancellation, dashboard metrics, and CSV export passed; remaining Level 2 check-in/promotion/undo checks and Level 3 checks are verified by automated tests and pending manual verification on the deployed app. |
+| **Level** | **Level 3 (Implemented).** Level 1 and Level 2 manual checks passed; Level 3 camera scanning, concurrency, ticket security, role-based access, and production HTTPS deployment passed (email notification delivery is verified by automated tests and pending manual verification). |
 | **Live app** | https://avantevent.vercel.app |
 | **Demo video** | [ADD LINK] |
 | **Stack** | Java 21, Spring Boot, PostgreSQL, React, TypeScript |
@@ -157,23 +157,23 @@ Statuses: `Passed` | `Implemented but not manually verified` | `Not implemented`
 | 2 | End time earlier than start time is blocked by validation | Passed |
 | 3 | Lowering capacity below confirmed/checked-in count is rejected | Passed |
 | 4 | Fill an event to capacity and register another attendee: enters waitlist with correct position | Passed |
-| 5 | Scan a waitlisted attendee's QR code: check-in rejected with waitlist status | Implemented but not manually verified |
+| 5 | Scan a waitlisted attendee's QR code: check-in rejected with waitlist status | Passed |
 | 6 | Cancel a confirmed registration: one spot becomes available | Passed |
-| 7 | First waitlisted attendee is promoted automatically and receives notification | Implemented but not manually verified |
-| 8 | Cancelling a checked-in registration is blocked | Implemented but not manually verified |
-| 9 | Undo check-in as Organizer: returns to eligible state and action is recorded | Implemented but not manually verified |
+| 7 | First waitlisted attendee is promoted automatically and receives notification | Passed |
+| 8 | Cancelling a checked-in registration is blocked | Passed |
+| 9 | Undo check-in as Organizer: returns to eligible state and action is recorded | Passed |
 | 10 | Compare dashboard metrics against attendee list; export attendee CSV and verify in Excel (headers, encoding, data) | Passed |
 
 ### Level 3
 | # | Check | Result |
 |---|---|---|
-| 1 | Camera scan from another phone: correct result, then ready for next | Implemented but not manually verified |
-| 2 | Two browsers take the last spot at once: only one gets it | Implemented but not manually verified |
-| 3 | Two devices check in one ticket at once: only one "Checked in" | Implemented but not manually verified |
-| 4 | Guessed or edited ticket code is never valid | Implemented but not manually verified |
+| 1 | Camera scan from another phone: correct result, then ready for next | Passed |
+| 2 | Two browsers take the last spot at once: only one gets it | Passed |
+| 3 | Two devices check in one ticket at once: only one "Checked in" | Passed |
+| 4 | Guessed or edited ticket code is never valid | Passed |
 | 5 | Registration and promotion emails arrive with QR or ticket link | Implemented but not manually verified |
-| 6 | Door staff cannot create or edit events; Organizer can | Implemented but not manually verified |
-| 7 | Deployed link works on a phone over HTTPS, including camera | Implemented but not manually verified |
+| 6 | Door staff cannot create or edit events; Organizer can | Passed |
+| 7 | Deployed link works on a phone over HTTPS, including camera | Passed |
 
 ## Known limitations
 

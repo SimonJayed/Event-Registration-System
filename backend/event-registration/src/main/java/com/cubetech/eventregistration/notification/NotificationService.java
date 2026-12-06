@@ -97,28 +97,81 @@ public class NotificationService {
 				renderTextEmail(event, content),
 				renderHtmlEmail(event, content));
 
+		int maxAttempts = 4;
+		for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+			try {
+				restClient.post()
+						.uri(properties.resolveEndpointUrl())
+						.header("Authorization", "Bearer " + properties.getApiToken().strip())
+						.contentType(MediaType.APPLICATION_JSON)
+						.body(payload)
+						.retrieve()
+						.toBodilessEntity();
+				return DeliveryResult.SENT;
+			} catch (RestClientResponseException exception) {
+				int statusCode = exception.getStatusCode().value();
+				if (statusCode == 429 && attempt < maxAttempts) {
+					long delayMs = resolveRetryDelayMs(exception, attempt, properties.getRateLimitRetryDelayMs());
+					log.warn("Mailtrap rate-limited notification type={} registrationId={} (attempt {}/{}); retrying in {}ms",
+							event.type(),
+							event.registrationId(),
+							attempt,
+							maxAttempts,
+							delayMs);
+					sleepBeforeRetry(delayMs);
+					continue;
+				}
+				sentNotifications.remove(key);
+				log.warn("Mailtrap delivery failed for notification type={} registrationId={} status={} cause={}",
+						event.type(),
+						event.registrationId(),
+						statusCode,
+						exception.getClass().getSimpleName());
+				return DeliveryResult.FAILED;
+			} catch (RuntimeException exception) {
+				sentNotifications.remove(key);
+				log.warn("Mailtrap delivery failed for notification type={} registrationId={} cause={}",
+						event.type(),
+						event.registrationId(),
+						exception.getClass().getSimpleName());
+				return DeliveryResult.FAILED;
+			}
+		}
+		sentNotifications.remove(key);
+		return DeliveryResult.FAILED;
+	}
+
+	private static long resolveRetryDelayMs(
+			RestClientResponseException exception,
+			int attempt,
+			long baseDelayMs) {
+		if (baseDelayMs <= 0) {
+			return 0L;
+		}
+		var headers = exception.getResponseHeaders();
+		if (headers != null) {
+			String retryAfter = headers.getFirst("Retry-After");
+			if (retryAfter != null && !retryAfter.isBlank()) {
+				try {
+					long seconds = Long.parseLong(retryAfter.strip());
+					if (seconds > 0) {
+						return Math.min(seconds * 1000L, 30_000L);
+					}
+				} catch (NumberFormatException ignored) {
+				}
+			}
+		}
+		return Math.min(baseDelayMs * attempt, 15_000L);
+	}
+
+	private static void sleepBeforeRetry(long millis) {
+		if (millis <= 0) {
+			return;
+		}
 		try {
-			restClient.post()
-					.uri(properties.resolveEndpointUrl())
-					.header("Authorization", "Bearer " + properties.getApiToken().strip())
-					.contentType(MediaType.APPLICATION_JSON)
-					.body(payload)
-					.retrieve()
-					.toBodilessEntity();
-			return DeliveryResult.SENT;
-		} catch (RestClientResponseException exception) {
-			log.warn("Mailtrap delivery failed for notification type={} registrationId={} status={} cause={}",
-					event.type(),
-					event.registrationId(),
-					exception.getStatusCode().value(),
-					exception.getClass().getSimpleName());
-			return DeliveryResult.FAILED;
-		} catch (RuntimeException exception) {
-			log.warn("Mailtrap delivery failed for notification type={} registrationId={} cause={}",
-					event.type(),
-					event.registrationId(),
-					exception.getClass().getSimpleName());
-			return DeliveryResult.FAILED;
+			Thread.sleep(millis);
+		} catch (InterruptedException interrupted) {
+			Thread.currentThread().interrupt();
 		}
 	}
 
@@ -150,10 +203,9 @@ public class NotificationService {
 				yield new EmailContent(
 						"You're on the waitlist!",
 						"You have been added to the waitlist for this event. Please note that confirmation is not guaranteed.",
-						"If a spot opens, you may be promoted automatically or by event staff. "
-								+ "You can check your current status anytime on Retrieve Ticket.",
-						ticketLookupUrl,
-						"Retrieve Ticket",
+						"If a spot opens, you will be promoted automatically or by event staff and notified by email.",
+						null,
+						null,
 						positionText);
 			}
 			case PROMOTED -> new EmailContent(
