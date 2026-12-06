@@ -109,10 +109,12 @@ class NotificationServiceTests {
 				.andExpect(jsonPath("$.text").value(allOf(
 						containsString("You're on the waitlist!"),
 						containsString("Current waitlist position: #3"),
-						containsString("confirmation is not guaranteed"))))
+						containsString("confirmation is not guaranteed"),
+						not(containsString("tickets/lookup")))))
 				.andExpect(jsonPath("$.html").value(allOf(
 						containsString("You&#39;re on the waitlist!"),
-						containsString("Current waitlist position: #3"))))
+						containsString("Current waitlist position: #3"),
+						not(containsString("tickets/lookup")))))
 				.andRespond(withSuccess("{\"success\":true}", MediaType.APPLICATION_JSON));
 
 		server.expect(requestTo("https://sandbox.api.mailtrap.io/api/send/123456"))
@@ -216,6 +218,25 @@ class NotificationServiceTests {
 		server.verify();
 	}
 
+	@Test
+	void retriesOnMailtrap429RateLimitAndSucceeds() {
+		NotificationProperties props = sandboxProps();
+		RestClient.Builder builder = RestClient.builder();
+		MockRestServiceServer server = MockRestServiceServer.bindTo(builder).build();
+		NotificationService service = new NotificationService(props, builder.build());
+
+		server.expect(requestTo("https://sandbox.api.mailtrap.io/api/send/123456"))
+				.andRespond(org.springframework.test.web.client.response.MockRestResponseCreators
+						.withStatus(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS));
+		server.expect(requestTo("https://sandbox.api.mailtrap.io/api/send/123456"))
+				.andRespond(withSuccess("{\"success\":true}", MediaType.APPLICATION_JSON));
+
+		assertEquals(
+				NotificationService.DeliveryResult.SENT,
+				service.send(sampleEvent(23L, NotificationType.PROMOTED, null)));
+		server.verify();
+	}
+
 	private static NotificationProperties sandboxProps() {
 		NotificationProperties props = new NotificationProperties();
 		props.setEnabled(true);
@@ -225,6 +246,7 @@ class NotificationServiceTests {
 		props.setSandbox(true);
 		props.setInboxId("123456");
 		props.setFrontendBaseUrl("https://avante.example/");
+		props.setRateLimitRetryDelayMs(0L);
 		return props;
 	}
 

@@ -54,6 +54,7 @@ export function TicketPass({
   const qrRef = useRef<SVGSVGElement>(null)
   const [downloadError, setDownloadError] = useState<string | null>(null)
   const [copiedQr, setCopiedQr] = useState(false)
+  const [copiedCode, setCopiedCode] = useState(false)
   const [confirmingCancel, setConfirmingCancel] = useState(false)
   const meta = STATUS_META[ticket.status] ?? STATUS_META.CONFIRMED
   const showQr = ticket.status === 'CONFIRMED' || ticket.status === 'CHECKED_IN'
@@ -65,6 +66,16 @@ export function TicketPass({
       : null
   const canCancel =
     Boolean(onCancel) && (ticket.status === 'CONFIRMED' || ticket.status === 'WAITLISTED')
+
+  async function copyTicketCode() {
+    try {
+      await navigator.clipboard.writeText(ticket.ticketCode)
+      setCopiedCode(true)
+      window.setTimeout(() => setCopiedCode(false), 2000)
+    } catch {
+      setCopiedCode(false)
+    }
+  }
 
   function renderQrPngBlob(): Promise<Blob> {
     return new Promise((resolve, reject) => {
@@ -201,7 +212,15 @@ export function TicketPass({
               {ticket.ticketCode}
             </p>
           </div>
-          <Icon name="ticket" className="text-blue-primary" />
+          <button
+            aria-label="Copy ticket code"
+            className="button-secondary button-sm shrink-0"
+            onClick={() => void copyTicketCode()}
+            type="button"
+          >
+            <Icon name="copy" size={15} />
+            <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+          </button>
         </div>
         {waitlistPosition !== null && (
           <p className="mt-4 text-sm font-semibold text-amber" role="status">
@@ -222,28 +241,30 @@ export function TicketPass({
                 Cancel registration
               </button>
             ) : (
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="text-sm text-ink">
+              <div className="space-y-3">
+                <p className="text-sm font-medium text-ink">
                   Cancel this registration? This cannot be undone.
-                </span>
-                <button
-                  className="button-danger button-sm"
-                  disabled={cancelling}
-                  onClick={() => {
-                    void onCancel?.().finally(() => setConfirmingCancel(false))
-                  }}
-                  type="button"
-                >
-                  {cancelling ? 'Cancelling' : 'Confirm cancellation'}
-                </button>
-                <button
-                  className="text-link text-sm"
-                  disabled={cancelling}
-                  onClick={() => setConfirmingCancel(false)}
-                  type="button"
-                >
-                  Keep registration
-                </button>
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    className="button-secondary button-sm"
+                    disabled={cancelling}
+                    onClick={() => setConfirmingCancel(false)}
+                    type="button"
+                  >
+                    Keep registration
+                  </button>
+                  <button
+                    className="button-danger button-sm"
+                    disabled={cancelling}
+                    onClick={() => {
+                      void onCancel?.().finally(() => setConfirmingCancel(false))
+                    }}
+                    type="button"
+                  >
+                    {cancelling ? 'Cancelling' : 'Confirm cancellation'}
+                  </button>
+                </div>
               </div>
             )}
             {cancelError && (
@@ -268,7 +289,7 @@ export function TicketPass({
             />
           </div>
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <button className="button-secondary button-sm" onClick={() => void downloadQr()} type="button">
+            <button className="button-primary button-sm" onClick={() => void downloadQr()} type="button">
               <Icon name="download" size={16} />
               Save QR PNG
             </button>

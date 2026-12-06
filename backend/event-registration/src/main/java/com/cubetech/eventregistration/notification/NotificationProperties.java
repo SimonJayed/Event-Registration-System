@@ -16,6 +16,8 @@ public class NotificationProperties {
 	private boolean sandbox = false;
 	private String inboxId = "";
 	private String frontendBaseUrl = "";
+	private boolean async = true;
+	private long rateLimitRetryDelayMs = 5000L;
 
 	@PostConstruct
 	public void validate() {
@@ -111,5 +113,21 @@ public class NotificationProperties {
 
 	public void setFrontendBaseUrl(String frontendBaseUrl) {
 		this.frontendBaseUrl = frontendBaseUrl;
+	}
+
+	public boolean isAsync() {
+		return async;
+	}
+
+	public void setAsync(boolean async) {
+		this.async = async;
+	}
+
+	public long getRateLimitRetryDelayMs() {
+		return rateLimitRetryDelayMs;
+	}
+
+	public void setRateLimitRetryDelayMs(long rateLimitRetryDelayMs) {
+		this.rateLimitRetryDelayMs = rateLimitRetryDelayMs;
 	}
 }

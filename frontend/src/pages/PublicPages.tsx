@@ -1118,104 +1118,86 @@ export function TicketLookupPage() {
   }
 
   return (
-    <main id="main-content" tabIndex={-1} className="page-width flex-1 py-10 sm:py-14">
-      <Link className="back-link" to="/events">
-        <Icon name="arrow-left" width={17} height={17} />
-        Find events
-      </Link>
-      <section className="login-panel mx-auto mt-6 w-full max-w-md shadow-sm">
-        <span className="ticket-heading-mark" aria-hidden="true">
-          <Icon name="ticket" />
-        </span>
-        <h1 className="mt-5 text-3xl font-bold tracking-tight text-ink">
-          Retrieve your ticket
-        </h1>
-        <p className="mt-2 text-sm leading-6 text-muted">
-          Enter your ticket code and the same email address or mobile number used to register.
-        </p>
-
-        <form className="mt-6 space-y-5" onSubmit={lookupTicket} noValidate>
-          {error && <Notice tone="error">{error}</Notice>}
-          <div>
-            <label className="field-label" htmlFor="ticket-code">
-              Ticket code
-            </label>
-            <input
-              autoCapitalize="characters"
-              autoComplete="off"
-              className="field-control code-text"
-              id="ticket-code"
-              maxLength={64}
-              onChange={(eventObject) => setTicketCode(eventObject.target.value)}
-              placeholder="For example, CDM-7K3P9Q"
-              required
-              value={ticketCode}
-            />
-          </div>
-          <div aria-label="Verify with" role="group">
-            <div className="grid grid-cols-2 rounded-full border border-line bg-surface p-1">
-              <button
-                aria-pressed={contactMethod === 'email'}
-                className={
-                  contactMethod === 'email'
-                    ? 'min-h-10 rounded-full bg-navy px-3 text-sm font-semibold text-paper shadow-xs'
-                    : 'min-h-10 rounded-full px-3 text-sm font-medium text-muted hover:text-ink'
-                }
-                onClick={() => {
-                  setContactMethod('email')
-                  setContact('')
-                  setError(null)
-                }}
-                type="button"
-              >
-                Email address
-              </button>
-              <button
-                aria-pressed={contactMethod === 'mobile'}
-                className={
-                  contactMethod === 'mobile'
-                    ? 'min-h-10 rounded-full bg-navy px-3 text-sm font-semibold text-paper shadow-xs'
-                    : 'min-h-10 rounded-full px-3 text-sm font-medium text-muted hover:text-ink'
-                }
-                onClick={() => {
-                  setContactMethod('mobile')
-                  setContact('')
-                  setError(null)
-                }}
-                type="button"
-              >
-                Mobile number
-              </button>
-            </div>
-          </div>
-          <div>
-            <label className="field-label" htmlFor="contact-detail">
-              {contactMethod === 'email' ? 'Email address' : 'Philippine mobile number'}
-            </label>
-            <input
-              autoComplete={contactMethod === 'email' ? 'email' : 'tel'}
-              className="field-control"
-              id="contact-detail"
-              inputMode={contactMethod === 'mobile' ? 'numeric' : undefined}
-              maxLength={contactMethod === 'mobile' ? 11 : 255}
-              onChange={(eventObject) => setContact(eventObject.target.value)}
-              placeholder={contactMethod === 'mobile' ? '09XXXXXXXXX' : 'you@example.com'}
-              required
-              type={contactMethod === 'email' ? 'email' : 'tel'}
-              value={contact}
-            />
-          </div>
-          <button
-            className="button-primary w-full"
-            disabled={submitting}
-          >
-            {submitting ? 'Looking up ticket' : 'Find my ticket'}
-          </button>
-          <p className="text-center text-xs leading-5 text-muted">
-            For your privacy, the same message appears when ticket details do not match.
+    <main id="main-content" tabIndex={-1} className="page-width flex flex-1 items-center py-12 sm:py-16">
+      <div className="grid w-full items-center gap-10 lg:grid-cols-12 lg:gap-14">
+        <div className="lg:col-span-6">
+          <h1 className="text-4xl font-bold tracking-tight text-ink sm:text-5xl">
+            Retrieve your ticket
+          </h1>
+          <p className="mt-4 max-w-md text-base leading-7 text-muted">
+            Get your QR code back, check your status or cancel your registration.
           </p>
-        </form>
-      </section>
+          <div className="mt-8">
+            <h2 className="text-sm font-semibold text-ink">Where is my ticket code?</h2>
+            <p className="mt-1 text-sm text-muted">
+              It&apos;s on your ticket page and in your confirmation email.
+            </p>
+          </div>
+        </div>
+
+        <section className="login-panel w-full max-w-md shadow-sm lg:col-span-6 lg:justify-self-end">
+          <form className="space-y-5" onSubmit={lookupTicket} noValidate>
+            {error && <Notice tone="error">{error}</Notice>}
+            <div>
+              <label className="field-label" htmlFor="ticket-code">
+                Ticket code
+              </label>
+              <input
+                autoCapitalize="characters"
+                autoComplete="off"
+                className="field-control code-text"
+                id="ticket-code"
+                maxLength={64}
+                onChange={(eventObject) => setTicketCode(eventObject.target.value)}
+                placeholder="ERS-XXXXXXXXXX"
+                required
+                value={ticketCode}
+              />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <label className="field-label" htmlFor="contact-detail">
+                  {contactMethod === 'email' ? 'Email address' : 'Philippine mobile number'}
+                </label>
+                <button
+                  className="text-link text-xs font-semibold"
+                  onClick={() => {
+                    setContactMethod((current) => (current === 'email' ? 'mobile' : 'email'))
+                    setContact('')
+                    setError(null)
+                  }}
+                  type="button"
+                >
+                  {contactMethod === 'email'
+                    ? 'Use mobile number instead'
+                    : 'Use email address instead'}
+                </button>
+              </div>
+              <input
+                autoComplete={contactMethod === 'email' ? 'email' : 'tel'}
+                className="field-control"
+                id="contact-detail"
+                inputMode={contactMethod === 'mobile' ? 'numeric' : undefined}
+                maxLength={contactMethod === 'mobile' ? 11 : 255}
+                onChange={(eventObject) => setContact(eventObject.target.value)}
+                placeholder={contactMethod === 'mobile' ? '09XXXXXXXXX' : 'you@example.com'}
+                required
+                type={contactMethod === 'email' ? 'email' : 'tel'}
+                value={contact}
+              />
+            </div>
+            <button
+              className="button-primary w-full"
+              disabled={submitting}
+            >
+              {submitting ? 'Looking up ticket' : 'Find my ticket'}
+            </button>
+            <p className="text-center text-xs leading-5 text-muted">
+              Use the same details you registered with.
+            </p>
+          </form>
+        </section>
+      </div>
     </main>
   )
 }

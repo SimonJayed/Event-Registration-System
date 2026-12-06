@@ -42,7 +42,7 @@ describe('Public landing and branding placement', () => {
 
     expect(html).toContain('Retrieve your ticket')
     expect(html).toContain('Email address')
-    expect(html).toContain('Mobile number')
+    expect(html).toContain('Use mobile number instead')
     expect(html).toContain('Find my ticket')
   })
 
