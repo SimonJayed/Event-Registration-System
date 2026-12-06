@@ -113,6 +113,7 @@ const HOW_IT_WORKS_STEPS = [
 
 export function LandingPage() {
   const [events, setEvents] = useState<EventListItem[] | null>(null)
+  const [upcomingCount, setUpcomingCount] = useState<number | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
@@ -130,15 +131,16 @@ export function LandingPage() {
       .list()
       .then((result) => {
         if (active) {
-          setEvents(
-            result
-              .filter((event) => getEventLifecycle(event) === 'UPCOMING')
-              .slice(0, 3),
-          )
+          const upcoming = result.filter((event) => getEventLifecycle(event) === 'UPCOMING')
+          setUpcomingCount(upcoming.length)
+          setEvents(upcoming.slice(0, 3))
         }
       })
       .catch(() => {
-        if (active) setEvents([])
+        if (active) {
+          setUpcomingCount(0)
+          setEvents([])
+        }
       })
     return () => {
       active = false
@@ -172,11 +174,11 @@ export function LandingPage() {
             </Link>
           </div>
           <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
-            {events !== null && (
+            {upcomingCount !== null && (
               <>
                 <span>
-                  <strong className="font-semibold text-ink">{events.length}</strong> upcoming{' '}
-                  {events.length === 1 ? 'event' : 'events'}
+                  <strong className="font-semibold text-ink">{upcomingCount}</strong> upcoming{' '}
+                  {upcomingCount === 1 ? 'event' : 'events'}
                 </span>
                 <span aria-hidden="true" className="text-line-strong">|</span>
               </>
