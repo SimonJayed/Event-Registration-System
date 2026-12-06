@@ -178,7 +178,7 @@ public class PublicApiSecurityConfiguration {
 								"/api/auth/login")
 						.permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
-						.requestMatchers(HttpMethod.POST, "/api/auth/logout").authenticated()
+						.requestMatchers(HttpMethod.POST, "/api/auth/logout", "/api/auth/change-password").authenticated()
 						.requestMatchers(HttpMethod.GET, "/api/staff/events")
 						.hasAnyRole("ORGANIZER", "DOOR_STAFF")
 						.requestMatchers(PathPatternRequestMatcher.pathPattern(

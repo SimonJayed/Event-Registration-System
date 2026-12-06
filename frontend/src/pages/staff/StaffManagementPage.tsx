@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icons'
 import { KebabMenu } from '../../components/KebabMenu'
 import { Modal } from '../../components/Modal'
 import { PaginationBar } from '../../components/PaginationBar'
+import { PasswordInput } from '../../components/PasswordInput'
 import { EmptyState, ErrorState, Notice, SkeletonList } from '../../components/States'
 import { formatDateOnly } from '../../utils/DateTime'
 import { paginateItems } from '../../utils/pagination'
@@ -51,6 +52,10 @@ export function StaffManagementPage() {
 
   const [deleteTarget, setDeleteTarget] = useState<StaffUserAccount | null>(null)
   const [deleting, setDeleting] = useState(false)
+  const [resetTarget, setResetTarget] = useState<StaffUserAccount | null>(null)
+  const [resetPassword, setResetPassword] = useState('')
+  const [resetError, setResetError] = useState<string | null>(null)
+  const [resetting, setResetting] = useState(false)
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
@@ -112,10 +117,6 @@ export function StaffManagementPage() {
       setFormError('Password must be at least 8 characters.')
       return
     }
-    if (editingUser && form.password && form.password.length < 8) {
-      setFormError('Password must be at least 8 characters.')
-      return
-    }
 
     setSaving(true)
     try {
@@ -123,7 +124,6 @@ export function StaffManagementPage() {
         const updated = await api.staff.users.update(editingUser.id, {
           name: trimmedName,
           role: form.role,
-          password: form.password ? form.password : undefined,
         })
         setActionSuccess(`Updated ${updated.name}.`)
       } else {
@@ -141,6 +141,35 @@ export function StaffManagementPage() {
       setFormError(messageFrom(cause, 'Staff account could not be saved.'))
     } finally {
       setSaving(false)
+    }
+  }
+
+  function openResetModal(member: StaffUserAccount) {
+    setResetTarget(member)
+    setResetPassword('')
+    setResetError(null)
+  }
+
+  async function handleResetPassword(event: FormEvent) {
+    event.preventDefault()
+    if (!resetTarget) return
+    setResetError(null)
+    if (resetPassword.length < 8) {
+      setResetError('New password must be at least 8 characters.')
+      return
+    }
+    setResetting(true)
+    setActionSuccess(null)
+    setActionError(null)
+    try {
+      await api.staff.users.resetPassword(resetTarget.id, resetPassword)
+      setActionSuccess(`Reset password for ${resetTarget.name}.`)
+      setResetTarget(null)
+      setResetPassword('')
+    } catch (cause: unknown) {
+      setResetError(messageFrom(cause, 'Password could not be reset.'))
+    } finally {
+      setResetting(false)
     }
   }
 
@@ -346,9 +375,17 @@ export function StaffManagementPage() {
                             <KebabMenu
                               items={[
                                 { label: 'Edit', onClick: () => openEditModal(member) },
+                                ...(!isSelf
+                                  ? [
+                                      {
+                                        label: 'Reset password',
+                                        onClick: () => openResetModal(member),
+                                      },
+                                    ]
+                                  : []),
                                 {
                                   label: 'Remove',
-                                  tone: 'danger',
+                                  tone: 'danger' as const,
                                   disabled: isSelf,
                                   onClick: () => setDeleteTarget(member),
                                 },
@@ -448,22 +485,23 @@ export function StaffManagementPage() {
               </p>
             )}
           </div>
-          <div>
-            <label className="field-label" htmlFor="staff-password-input">
-              {editingUser ? 'New password (optional)' : 'Password'}
-            </label>
-            <input
-              className="field-control mt-1"
-              id="staff-password-input"
-              minLength={editingUser ? undefined : 8}
-              onChange={(e) => setForm({ ...form, password: e.target.value })}
-              placeholder={editingUser ? 'Leave blank to keep current' : 'At least 8 characters'}
-              required={!editingUser}
-              type="password"
-              value={form.password}
-            />
-            <p className="mt-1.5 text-xs text-muted">Use at least 8 characters.</p>
-          </div>
+          {!editingUser && (
+            <div>
+              <label className="field-label" htmlFor="staff-password-input">
+                Password
+              </label>
+              <PasswordInput
+                className="mt-1"
+                id="staff-password-input"
+                minLength={8}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="At least 8 characters"
+                required
+                value={form.password}
+              />
+              <p className="mt-1.5 text-xs text-muted">Use at least 8 characters.</p>
+            </div>
+          )}
           <div className="mt-6 flex justify-end gap-2.5 border-t border-line pt-4">
             <button
               className="button-secondary button-sm"
@@ -515,6 +553,57 @@ export function StaffManagementPage() {
                 {deleting ? 'Removing' : 'Remove account'}
               </button>
             </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        maxWidthClass="max-w-md"
+        onClose={() => {
+          if (!resetting) setResetTarget(null)
+        }}
+        open={resetTarget !== null}
+        titleId="staff-reset-modal-title"
+      >
+        {resetTarget && (
+          <div>
+            <h2 className="text-lg font-semibold text-ink" id="staff-reset-modal-title">
+              Reset password for {resetTarget.name}
+            </h2>
+            <p className="mt-1 text-sm text-muted">{resetTarget.username}</p>
+            <form className="mt-4 space-y-4" onSubmit={(e) => void handleResetPassword(e)}>
+              {resetError && <Notice tone="error">{resetError}</Notice>}
+              <div>
+                <label className="field-label" htmlFor="staff-reset-password-input">
+                  New password
+                </label>
+                <PasswordInput
+                  className="mt-1"
+                  id="staff-reset-password-input"
+                  minLength={8}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  placeholder="At least 8 characters"
+                  required
+                  value={resetPassword}
+                />
+                <p className="mt-1.5 text-xs text-muted">
+                  Share the temporary password securely with this staff member.
+                </p>
+              </div>
+              <div className="mt-6 flex justify-end gap-2">
+                <button
+                  className="button-secondary button-sm"
+                  disabled={resetting}
+                  onClick={() => setResetTarget(null)}
+                  type="button"
+                >
+                  Cancel
+                </button>
+                <button className="button-primary button-sm" disabled={resetting} type="submit">
+                  {resetting ? 'Resetting' : 'Reset password'}
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </Modal>

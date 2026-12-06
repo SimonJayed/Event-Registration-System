@@ -8,7 +8,7 @@ A web app for free, in-person community and tech events: registration, QR ticket
 
 | | |
 |---|---|
-| **Level** | **Level 3 (Implemented).** Level 1 manual checks passed; Level 2 and Level 3 are verified by automated tests and implemented but not manually verified on the deployed app. |
+| **Level** | **Level 3 (Implemented).** Level 1 manual checks passed; Level 2 event management, waitlist entry, confirmed cancellation, dashboard metrics, and CSV export passed; remaining Level 2 check-in/promotion/undo checks and Level 3 checks are verified by automated tests and pending manual verification on the deployed app. |
 | **Live app** | https://avantevent.vercel.app |
 | **Demo video** | [ADD LINK] |
 | **Stack** | Java 21, Spring Boot, PostgreSQL, React, TypeScript |
@@ -153,16 +153,16 @@ Statuses: `Passed` | `Implemented but not manually verified` | `Not implemented`
 ### Level 2
 | # | Check | Result |
 |---|---|---|
-| 1 | Draft event hidden from attendees; appears once published | Implemented but not manually verified |
-| 2 | End time before start time is blocked | Implemented but not manually verified |
-| 3 | Lowering capacity below registrations is blocked with a message | Implemented but not manually verified |
-| 4 | Fill an event, join the waitlist, see position | Implemented but not manually verified |
-| 5 | Waitlisted ticket scans as "On waitlist — not confirmed" | Implemented but not manually verified |
-| 6 | Cancel a confirmed registration: spots +1, scan shows "Cancelled" | Implemented but not manually verified |
-| 7 | Promoted waitlisted person checks in successfully | Implemented but not manually verified |
+| 1 | Create a draft event as Organizer (hidden from public list), then publish it (visible to attendees) | Passed |
+| 2 | End time earlier than start time is blocked by validation | Passed |
+| 3 | Lowering capacity below confirmed/checked-in count is rejected | Passed |
+| 4 | Fill an event to capacity and register another attendee: enters waitlist with correct position | Passed |
+| 5 | Scan a waitlisted attendee's QR code: check-in rejected with waitlist status | Implemented but not manually verified |
+| 6 | Cancel a confirmed registration: one spot becomes available | Passed |
+| 7 | First waitlisted attendee is promoted automatically and receives notification | Implemented but not manually verified |
 | 8 | Cancelling a checked-in registration is blocked | Implemented but not manually verified |
-| 9 | Undo check-in: can check in again, undo is recorded | Implemented but not manually verified |
-| 10 | Dashboard matches attendee list; CSV opens correctly in Excel | Implemented but not manually verified |
+| 9 | Undo check-in as Organizer: returns to eligible state and action is recorded | Implemented but not manually verified |
+| 10 | Compare dashboard metrics against attendee list; export attendee CSV and verify in Excel (headers, encoding, data) | Passed |
 
 ### Level 3
 | # | Check | Result |

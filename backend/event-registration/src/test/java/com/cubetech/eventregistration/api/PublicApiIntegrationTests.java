@@ -75,13 +75,15 @@ class PublicApiIntegrationTests {
 				Instant.now().minusSeconds(600));
 		Event pastPublished = createEvent(EventStatus.PUBLISHED, 10, Instant.parse("2020-01-01T10:00:00Z"));
 		Event closed = createEvent(EventStatus.CLOSED, 10);
+		Event pastClosed = createEvent(EventStatus.CLOSED, 10, Instant.parse("2020-01-01T10:00:00Z"));
 
 		mockMvc.perform(get("/api/events"))
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", upcoming.getTitle()).value("UPCOMING"))
 				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", ongoing.getTitle()).value("ONGOING"))
 				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", pastPublished.getTitle()).value("ENDED"))
-				.andExpect(jsonPath("$[?(@.title == '%s')]", closed.getTitle()).doesNotExist())
+				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", closed.getTitle()).value("CLOSED"))
+				.andExpect(jsonPath("$[?(@.title == '%s')].lifecycle", pastClosed.getTitle()).value("ENDED"))
 				.andExpect(jsonPath("$[?(@.title == '%s')]", draft.getTitle()).doesNotExist());
 
 		mockMvc.perform(get("/api/events/{eventId}", upcoming.getId()))

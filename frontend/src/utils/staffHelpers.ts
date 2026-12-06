@@ -1,6 +1,6 @@
 import { api } from '../api/client'
 import type { StaffEvent, StaffRegistration } from '../api/types'
-import { getEventLifecycle } from './DateTime'
+import { formatCsvDateTime, getEventLifecycle } from './DateTime'
 
 export function messageFrom(error: unknown, fallback: string) {
   return error instanceof Error ? error.message : fallback
@@ -30,6 +30,12 @@ function csvCell(value: string): string {
   return sanitized
 }
 
+function csvTextCell(value: string): string {
+  if (!value) return ''
+  const safe = value.replaceAll('"', '').replaceAll(/[\r\n]/g, '')
+  return `"=""${safe}"""`
+}
+
 export function downloadSelectedRegistrationsCsv(
   eventId: number,
   rows: readonly StaffRegistration[],
@@ -49,11 +55,11 @@ export function downloadSelectedRegistrationsCsv(
       [
         csvCell(row.fullName),
         csvCell(row.email),
-        csvCell(row.mobile),
+        csvTextCell(row.mobile),
         csvCell(row.ticketCode),
         csvCell(row.status),
-        csvCell(row.registeredAt),
-        csvCell(row.checkedInAt ?? ''),
+        csvCell(formatCsvDateTime(row.registeredAt)),
+        csvCell(row.checkedInAt ? formatCsvDateTime(row.checkedInAt) : ''),
       ].join(','),
     ),
   ]

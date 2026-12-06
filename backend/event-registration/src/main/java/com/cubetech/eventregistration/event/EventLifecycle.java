@@ -19,15 +19,15 @@ public enum EventLifecycle {
 		if (status == EventStatus.DRAFT) {
 			return DRAFT;
 		}
+		if (ApiTime.hasStartedInManila(endsAt, now)) {
+			return ENDED;
+		}
 		if (status == EventStatus.CLOSED) {
 			return CLOSED;
 		}
 		if (!ApiTime.hasStartedInManila(startsAt, now)) {
 			return UPCOMING;
 		}
-		if (!ApiTime.hasStartedInManila(endsAt, now)) {
-			return ONGOING;
-		}
-		return ENDED;
+		return ONGOING;
 	}
 }

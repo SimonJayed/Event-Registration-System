@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import type { StaffEvent, StaffEventInput } from '../api/types'
-import { manilaInputToOffsetIso, toManilaInputValue } from '../utils/DateTime'
+import { getEventLifecycle, manilaInputToOffsetIso, toManilaInputValue } from '../utils/DateTime'
 import { Notice } from './States'
 
 interface StaffEventFormProps {
@@ -66,6 +66,7 @@ export function StaffEventForm({
   const [submitting, setSubmitting] = useState(false)
 
   const minCapacity = initialEvent ? Math.max(1, initialEvent.registeredCount) : 1
+  const isEnded = Boolean(initialEvent && getEventLifecycle(initialEvent) === 'ENDED')
   const isMultiDay = Boolean(
     form.startDate && form.endDate && form.endDate !== form.startDate,
   )
@@ -237,7 +238,8 @@ export function StaffEventForm({
               <input
                 aria-describedby={fieldErrors.startDate ? 'event-start-date-error' : undefined}
                 aria-invalid={Boolean(fieldErrors.startDate)}
-                className="field-control"
+                className="field-control min-h-11"
+                disabled={isEnded}
                 id="event-start-date"
                 onChange={(e) => updateField('startDate', e.target.value)}
                 type="date"
@@ -256,7 +258,8 @@ export function StaffEventForm({
                   fieldErrors.startTime || fieldErrors.startsAt ? 'event-starts-at-error' : undefined
                 }
                 aria-invalid={Boolean(fieldErrors.startTime || fieldErrors.startsAt)}
-                className="field-control"
+                className="field-control min-h-11"
+                disabled={isEnded}
                 id="event-starts-at"
                 onChange={(e) => updateField('startTime', e.target.value)}
                 type="time"
@@ -278,7 +281,8 @@ export function StaffEventForm({
               <input
                 aria-describedby={fieldErrors.endDate ? 'event-end-date-error' : undefined}
                 aria-invalid={Boolean(fieldErrors.endDate)}
-                className="field-control"
+                className="field-control min-h-11"
+                disabled={isEnded}
                 id="event-end-date"
                 min={form.startDate || undefined}
                 onChange={(e) => updateField('endDate', e.target.value)}
@@ -298,7 +302,8 @@ export function StaffEventForm({
                   fieldErrors.endTime || fieldErrors.endsAt ? 'event-ends-at-error' : undefined
                 }
                 aria-invalid={Boolean(fieldErrors.endTime || fieldErrors.endsAt)}
-                className="field-control"
+                className="field-control min-h-11"
+                disabled={isEnded}
                 id="event-ends-at"
                 onChange={(e) => updateField('endTime', e.target.value)}
                 type="time"
@@ -321,16 +326,24 @@ export function StaffEventForm({
             aria-describedby={fieldErrors.capacity ? 'event-capacity-error' : undefined}
             aria-invalid={Boolean(fieldErrors.capacity)}
             className="field-control sm:w-44"
+            disabled={isEnded}
             id="event-capacity"
             min={minCapacity}
             onChange={(e) => updateField('capacity', e.target.value)}
             type="number"
             value={form.capacity}
           />
-          {initialEvent && initialEvent.registeredCount > 0 && (
+          {isEnded ? (
             <p className="mt-1.5 text-xs text-muted">
-              {initialEvent.registeredCount} registered. Capacity can&apos;t go lower than this.
+              Schedule and capacity are locked after an event ends.
             </p>
+          ) : (
+            initialEvent &&
+            initialEvent.registeredCount > 0 && (
+              <p className="mt-1.5 text-xs text-muted">
+                {initialEvent.registeredCount} registered. Capacity can&apos;t go lower than this.
+              </p>
+            )
           )}
           {fieldErrors.capacity && (
             <p className="field-error" id="event-capacity-error">{fieldErrors.capacity}</p>

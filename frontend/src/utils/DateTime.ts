@@ -15,6 +15,26 @@ export function formatDateTime(value: string, includeTime = true) {
   return new Intl.DateTimeFormat('en-PH', options).format(new Date(value))
 }
 
+export function formatCsvDateTime(value: string) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Manila',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true,
+  }).formatToParts(new Date(value))
+  const byType = new Map(parts.map((part) => [part.type, part.value]))
+  const day = byType.get('day') ?? ''
+  const month = byType.get('month') ?? ''
+  const year = byType.get('year') ?? ''
+  const hour = byType.get('hour') ?? ''
+  const minute = byType.get('minute') ?? ''
+  const dayPeriod = (byType.get('dayPeriod') ?? '').toUpperCase()
+  return `${day} ${month} ${year}, ${hour}:${minute} ${dayPeriod}`
+}
+
 export function formatDateOnly(value: string) {
   return new Intl.DateTimeFormat('en-PH', {
     timeZone: 'Asia/Manila',
@@ -88,13 +108,13 @@ export function getEventLifecycle(
   now = new Date(),
 ): EventLifecycle {
   if (event.status === 'DRAFT') return 'DRAFT'
-  if (event.status === 'CLOSED') return 'CLOSED'
   const nowMs = now.getTime()
   const startMs = new Date(event.startsAt).getTime()
   const endMs = new Date(event.endsAt).getTime()
+  if (nowMs >= endMs) return 'ENDED'
+  if (event.status === 'CLOSED') return 'CLOSED'
   if (nowMs < startMs) return 'UPCOMING'
-  if (nowMs < endMs) return 'ONGOING'
-  return 'ENDED'
+  return 'ONGOING'
 }
 
 function manilaDayIndex(value: Date): number {
@@ -127,13 +147,16 @@ export function groupPublicEvents<T extends LifecycleLikeEvent>(
 
   for (const event of sortByStartAsc(events)) {
     const lifecycle = getEventLifecycle(event, now)
-    if (lifecycle === 'DRAFT' || lifecycle === 'CLOSED') continue
-    if (lifecycle === 'ONGOING') {
-      ongoing.push(event)
-      continue
-    }
+    if (lifecycle === 'DRAFT') continue
     if (lifecycle === 'ENDED') {
       past.push(event)
+      continue
+    }
+    const nowMs = now.getTime()
+    const startMs = new Date(event.startsAt).getTime()
+    const endMs = new Date(event.endsAt).getTime()
+    if (lifecycle === 'ONGOING' || (lifecycle === 'CLOSED' && nowMs >= startMs && nowMs < endMs)) {
+      ongoing.push(event)
       continue
     }
     const dayDiff = manilaDayIndex(new Date(event.startsAt)) - todayDay

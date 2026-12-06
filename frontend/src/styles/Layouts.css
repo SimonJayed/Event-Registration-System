@@ -769,6 +769,7 @@
   border-radius: 14px;
   padding: 1rem;
   background: var(--color-paper);
+  overflow: visible;
 }
 
 .registration-card-head {
@@ -936,8 +937,8 @@
 
 .kebab-trigger {
   display: inline-flex;
-  min-width: 2.25rem;
-  min-height: 2.25rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;
@@ -970,6 +971,7 @@
 .kebab-item {
   display: flex;
   width: 100%;
+  min-height: 2.75rem;
   align-items: center;
   border-radius: 8px;
   padding: 0.5rem 0.75rem;

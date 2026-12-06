@@ -264,6 +264,8 @@ class Level2StaffManagementAndExportIntegrationTests {
 		assertTrue(csv.startsWith("Ticket Code,Full Name,Email,Mobile,Registered At,Status,Check-in Time\n"));
 		assertTrue(csv.contains("\"'=cmd('calc'), \"\"Special\"\" User\""));
 		assertTrue(csv.contains("Normal Attendee"));
+		assertTrue(csv.contains("\"=\"\"09171234567\"\"\""));
+		assertTrue(csv.matches("(?s).*\\d{2} [A-Z][a-z]{2} \\d{4}, \\d{2}:\\d{2} (AM|PM).*"));
 
 		// Search filter applies to export as well
 		MvcResult filteredResult = mockMvc.perform(

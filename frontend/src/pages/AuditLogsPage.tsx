@@ -63,37 +63,6 @@ function matchesDateFilter(createdAt: string, filter: DateFilter) {
   return new Date(createdAt).getTime() >= cutoff
 }
 
-function escapeCsvCell(value: string) {
-  if (/[",\n\r]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`
-  }
-  return value
-}
-
-function downloadAuditLogsCsv(logs: AuditLog[]) {
-  const headers = ['Time', 'Action', 'Target', 'Details', 'By', 'Username']
-  const rows = logs.map((entry) =>
-    [
-      formatDateTime(entry.createdAt),
-      ACTION_META[entry.action].label,
-      `${entry.targetType} #${entry.targetId}`,
-      entry.details,
-      entry.actor.name,
-      entry.actor.username,
-    ]
-      .map(escapeCsvCell)
-      .join(','),
-  )
-  const csv = [headers.join(','), ...rows].join('\n')
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = 'audit-logs.csv'
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
 interface AuditLogsContentProps {
   loading: boolean
   error: string | null
@@ -401,25 +370,14 @@ export function AuditLogsPage() {
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h1 className="staff-page-title">Audit logs</h1>
         {isOrganizer && (
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              className="button-secondary button-sm"
-              onClick={() => setReloadKey((key) => key + 1)}
-              type="button"
-            >
-              <Icon name="undo" size={16} />
-              Refresh
-            </button>
-            <button
-              className="button-secondary button-sm"
-              disabled={logs.length === 0}
-              onClick={() => downloadAuditLogsCsv(logs)}
-              type="button"
-            >
-              <Icon name="download" size={16} />
-              Export CSV
-            </button>
-          </div>
+          <button
+            className="button-secondary button-sm"
+            onClick={() => setReloadKey((key) => key + 1)}
+            type="button"
+          >
+            <Icon name="undo" size={16} />
+            Refresh
+          </button>
         )}
       </div>
 

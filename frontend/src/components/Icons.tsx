@@ -5,7 +5,10 @@ import {
   Camera,
   Check,
   Clock,
+  Copy,
   Download,
+  Eye,
+  EyeOff,
   Lock,
   LogOut,
   MapPin,
@@ -32,6 +35,9 @@ export type IconName =
   | 'user'
   | 'check'
   | 'clock'
+  | 'copy'
+  | 'eye'
+  | 'eye-off'
   | 'arrow-left'
   | 'arrow-right'
   | 'logout'
@@ -55,6 +61,9 @@ const ICON_MAP = {
   user: User,
   check: Check,
   clock: Clock,
+  copy: Copy,
+  eye: Eye,
+  'eye-off': EyeOff,
   'arrow-left': ArrowLeft,
   'arrow-right': ArrowRight,
   logout: LogOut,

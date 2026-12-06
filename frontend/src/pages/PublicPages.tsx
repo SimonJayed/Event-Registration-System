@@ -20,6 +20,7 @@ import {
 } from '../utils/DateTime'
 import { Icon } from '../components/Icons'
 import { PaginationBar } from '../components/PaginationBar'
+import { PasswordInput } from '../components/PasswordInput'
 import {
   EmptyState,
   ErrorState,
@@ -53,7 +54,7 @@ function EventCard({ event }: { event: EventListItem }) {
     badgeLabel = 'Ongoing'
   } else if (lifecycle === 'CLOSED') {
     badgeClass = 'status-danger'
-    badgeLabel = 'Closed'
+    badgeLabel = 'Registration closed'
   }
 
   return (
@@ -112,6 +113,16 @@ const HOW_IT_WORKS_STEPS = [
 
 export function LandingPage() {
   const [events, setEvents] = useState<EventListItem[] | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((key) => key + 1)
+      }
+    }, 20_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -132,7 +143,7 @@ export function LandingPage() {
     return () => {
       active = false
     }
-  }, [])
+  }, [reloadKey])
 
   return (
     <main id="main-content" tabIndex={-1} className="flex-1">
@@ -262,6 +273,15 @@ export function EventsPage() {
   const error = currentResponse?.error ?? null
   const hasFilter = statusFilter !== 'all' || Boolean(search.trim())
   const groupedSections = groupPublicEvents(events)
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((key) => key + 1)
+      }
+    }, 20_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -401,7 +421,17 @@ export function EventsPage() {
                     key={event.id}
                   >
                     <div className="min-w-0">
-                      <span className="status-pill status-available">Happening now</span>
+                      <span
+                        className={`status-pill ${
+                          getEventLifecycle(event) === 'CLOSED'
+                            ? 'status-danger'
+                            : 'status-available'
+                        }`}
+                      >
+                        {getEventLifecycle(event) === 'CLOSED'
+                          ? 'Registration closed'
+                          : 'Happening now'}
+                      </span>
                       <h3 className="mt-3 text-xl font-bold text-ink">
                         <Link className="hover:text-blue-primary" to={`/events/${event.id}`}>
                           {event.title}
@@ -597,6 +627,15 @@ export function EventDetailsPage() {
   const event = currentResponse?.event ?? null
   const loading = validEventId && currentResponse === null
   const error = currentResponse?.error ?? null
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((key) => key + 1)
+      }
+    }, 20_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -843,6 +882,7 @@ function RegistrationForm({
 export function RegistrationPage() {
   const { eventId: eventIdParam } = useParams()
   const eventId = Number(eventIdParam)
+  const [reloadKey, setReloadKey] = useState(0)
   const [eventResponse, setEventResponse] = useState<{
     eventId: number
     event: EventDetail | null
@@ -854,6 +894,15 @@ export function RegistrationPage() {
   const event = currentEventResponse?.event ?? null
   const eventError = currentEventResponse?.error ?? null
   const loadingEvent = validEventId && currentEventResponse === null
+
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        setReloadKey((key) => key + 1)
+      }
+    }, 20_000)
+    return () => window.clearInterval(interval)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -878,7 +927,7 @@ export function RegistrationPage() {
     return () => {
       active = false
     }
-  }, [eventId, validEventId])
+  }, [eventId, reloadKey, validEventId])
 
   if (!validEventId) {
     return (
@@ -1292,13 +1341,11 @@ export function StaffLoginPage() {
             <label className="field-label" htmlFor="password">
               Password
             </label>
-            <input
+            <PasswordInput
               autoComplete="current-password"
-              className="field-control"
               id="password"
               onChange={(eventObject) => setPassword(eventObject.target.value)}
               required
-              type="password"
               value={password}
             />
           </div>

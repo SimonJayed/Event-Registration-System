@@ -20,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class EventService {
 
+	private static final List<EventStatus> PUBLIC_STATUSES = List.of(EventStatus.PUBLISHED, EventStatus.CLOSED);
+
 	private final EventRepository eventRepository;
 	private final RegistrationRepository registrationRepository;
 
@@ -30,7 +32,7 @@ public class EventService {
 
 	@Transactional(readOnly = true)
 	public List<EventListItemResponse> listPublishedEvents() {
-		return eventRepository.findAllByStatusOrderByStartsAtAsc(EventStatus.PUBLISHED)
+		return eventRepository.findAllByStatusInOrderByStartsAtAsc(PUBLIC_STATUSES)
 				.stream()
 				.map(event -> {
 					long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
@@ -53,7 +55,7 @@ public class EventService {
 
 	@Transactional(readOnly = true)
 	public EventDetailResponse getPublishedEvent(Long eventId) {
-		Event event = eventRepository.findByIdAndStatus(eventId, EventStatus.PUBLISHED)
+		Event event = eventRepository.findByIdAndStatusIn(eventId, PUBLIC_STATUSES)
 				.orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "EVENT_NOT_FOUND", "Event not found."));
 		long registeredCount = registrationRepository.countByEvent_IdAndStatusIn(
 				event.getId(),
@@ -108,16 +110,16 @@ public class EventService {
 
 	private static int publicSectionRank(EventListItemResponse event, LocalDate today) {
 		if (event.lifecycle() == EventLifecycle.ONGOING) {
-			return 3;
+			return 0;
 		}
 		if (event.lifecycle() == EventLifecycle.ENDED) {
 			return 4;
 		}
 		LocalDate startDay = event.startsAt().toLocalDate();
 		if (!startDay.isAfter(today)) {
-			return 0;
+			return 1;
 		}
-		return startDay.isAfter(today.plusDays(7)) ? 2 : 1;
+		return startDay.isAfter(today.plusDays(7)) ? 3 : 2;
 	}
 
 	private static long spotsLeft(int capacity, long registeredCount) {
