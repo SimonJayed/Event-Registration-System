@@ -149,11 +149,12 @@ export function LandingPage() {
     <main id="main-content" tabIndex={-1} className="flex-1">
       <section className="page-width grid grid-cols-1 items-center gap-12 py-12 sm:py-16 lg:grid-cols-12 lg:gap-14">
         <div className="min-w-0 lg:col-span-7">
-          <p className="text-sm font-semibold text-blue-primary">
+          <p className="inline-flex rounded-full bg-blue-soft px-3.5 py-1 text-base font-semibold text-blue-primary">
             Events move forward.
           </p>
-          <h1 className="mt-3 max-w-[16ch] text-4xl font-bold leading-[1.1] tracking-tight text-ink sm:text-5xl lg:text-6xl">
-            Your next event starts here.
+          <h1 className="mt-4 max-w-[16ch] text-4xl font-bold leading-[1.08] tracking-tight text-ink sm:text-5xl lg:text-6xl">
+            Your next event{' '}
+            <span className="block text-blue-primary">starts here.</span>
           </h1>
           <p className="page-copy mt-5 max-w-lg">
             Discover events, register with ease, and keep your tickets in one place.
@@ -170,22 +171,60 @@ export function LandingPage() {
               Retrieve ticket
             </Link>
           </div>
+          <div className="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-muted">
+            {events !== null && (
+              <>
+                <span>
+                  <strong className="font-semibold text-ink">{events.length}</strong> upcoming{' '}
+                  {events.length === 1 ? 'event' : 'events'}
+                </span>
+                <span aria-hidden="true" className="text-line-strong">|</span>
+              </>
+            )}
+            <span>
+              <strong className="font-semibold text-ink">Free</strong> to join
+            </span>
+            <span aria-hidden="true" className="text-line-strong">|</span>
+            <span>
+              <strong className="font-semibold text-ink">QR</strong> check-in
+            </span>
+          </div>
         </div>
 
         <div className="flex justify-center lg:col-span-5 lg:justify-end" aria-hidden="true">
-          <div className="w-full max-w-xs rounded-2xl border border-line bg-paper p-6 text-center shadow-md lg:rotate-2">
-            <span className="inline-flex rounded-full bg-blue-soft px-3 py-1 text-xs font-semibold text-blue-primary">
-              Sample ticket
-            </span>
-            <p className="mt-4 text-lg font-bold text-ink">Cebu Dev Meetup 2026</p>
-            <p className="mt-1 text-xs text-muted">
-              Dec 30 · Ayala Center Cebu
-            </p>
-            <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-paper p-3">
-              <QRCodeSVG level="M" marginSize={1} size={136} value="https://avante.events" />
+          <div className="relative w-full max-w-xs">
+            <div className="rounded-2xl border border-line bg-paper p-6 text-center shadow-md lg:rotate-2">
+              <div className="mx-auto h-1.5 w-10 rounded-full bg-cyan-400" />
+              <p className="mt-4 text-lg font-bold text-ink">Cebu Dev Meetup 2026</p>
+              <p className="mt-1 text-xs text-muted">
+                Wed, Dec 30 · 6:00 PM · Ayala Center Cebu
+              </p>
+              <div className="mx-auto mt-5 inline-flex rounded-xl border border-line bg-paper p-3">
+                <QRCodeSVG
+                  fgColor="#172F52"
+                  level="M"
+                  marginSize={1}
+                  size={140}
+                  value="https://avante.events"
+                />
+              </div>
+              <div className="relative mt-5 border-t border-dashed border-line-strong pt-3.5">
+                <p className="code-text text-sm font-bold tracking-wider text-ink">
+                  ERS-7K3P9Q2M
+                </p>
+                <span className="mt-1 inline-flex items-center gap-1.5 text-xs font-semibold text-success">
+                  <span className="h-1.5 w-1.5 rounded-full bg-success" />
+                  Confirmed
+                </span>
+              </div>
             </div>
-            <div className="mt-5 border-t border-dashed border-line-strong pt-3">
-              <span className="text-sm font-semibold text-success">Confirmed</span>
+            <div className="absolute -left-5 bottom-24 hidden items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink shadow-sm sm:inline-flex">
+              <Icon name="check" size={14} className="text-success" />
+              <span>You&apos;re registered</span>
+            </div>
+            <div className="absolute -bottom-3 right-3 hidden items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-1.5 text-xs font-semibold text-ink shadow-sm sm:inline-flex">
+              <Icon name="check" size={14} className="text-success" />
+              <span>Checked in · 6:02 PM</span>
             </div>
           </div>
         </div>

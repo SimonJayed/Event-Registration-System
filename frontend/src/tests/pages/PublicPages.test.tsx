@@ -23,7 +23,8 @@ describe('Public landing and branding placement', () => {
     )
 
     expect(html).toContain('Events move forward.')
-    expect(html).toContain('Your next event starts here.')
+    expect(html).toContain('Your next event')
+    expect(html).toContain('starts here.')
     expect(html).toContain(
       'Discover events, register with ease, and keep your tickets in one place.',
     )
