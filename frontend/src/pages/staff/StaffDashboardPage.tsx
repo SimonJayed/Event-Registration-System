@@ -47,7 +47,7 @@ export function StaffDashboardPage() {
   const [actionSuccess, setActionSuccess] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  const requestKey = `${reloadKey}:${page}:${pageSize}:${search.trim()}:${statusFilter}`
+  const requestKey = `${page}:${pageSize}:${search.trim()}:${statusFilter}`
   const currentResponse = response?.key === requestKey ? response : null
   const pageData = currentResponse?.data ?? null
   const events = pageData?.items ?? []
@@ -70,7 +70,6 @@ export function StaffDashboardPage() {
         .then((result) => {
           if (active) {
             setResponse({ key: requestKey, data: result, error: null })
-            setSelectedIds([])
           }
         })
         .catch((cause: unknown) => {
@@ -87,7 +86,7 @@ export function StaffDashboardPage() {
       active = false
       window.clearTimeout(timer)
     }
-  }, [page, pageSize, requestKey, search, statusFilter])
+  }, [page, pageSize, reloadKey, requestKey, search, statusFilter])
 
   useEffect(() => {
     const timer = window.setInterval(() => {

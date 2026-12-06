@@ -64,10 +64,9 @@ export function StaffMetricsDashboardPage() {
     error: string | null
   } | null>(null)
 
-  const currentResponse = response?.key === reloadKey ? response : null
-  const events = currentResponse?.events ?? []
-  const loading = currentResponse === null
-  const error = currentResponse?.error ?? null
+  const events = response?.events ?? []
+  const loading = response === null
+  const error = response?.error ?? null
 
   useEffect(() => {
     let active = true
