@@ -2,16 +2,15 @@
 
 _Events move forward._ From the Cebuano _abante_, "to move forward".
 
-A web app for free, in-person community and tech events: registration, QR tickets, waitlists, and door check-in. Built for the CubeTech Innovations Software Development Internship Assessment.
+A web app for free, in-person community and tech events: registration, QR tickets, waitlists, and door check-in. Built for the CubeTech Innovations Web Development Internship Assessment.
 
 ## At a glance
 
-|                |                                                                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| **Level**      | **Level 3 (Verified).** All Level 1, Level 2, and Level 3 manual and automated acceptance checks passed on the deployed application. |
-| **Live app**   | https://avantevent.vercel.app                                                                                                        |
-| **Demo video** | [ADD LINK]                                                                                                                           |
-| **Stack**      | Java 21, Spring Boot, PostgreSQL, React, TypeScript                                                                                  |
+|              |                                                     |
+| ------------ | --------------------------------------------------- |
+| **Level**    | **Level 3 (Verified).**                             |
+| **Live app** | https://avantevent.vercel.app                       |
+| **Stack**    | Java 21, Spring Boot, PostgreSQL, React, TypeScript |
 
 > Free Render hosting may take a few seconds to respond after inactivity.
 
